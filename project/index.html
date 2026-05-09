@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智慧进化 - Wisdom Evolution</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #000;
+      color: #fff;
+      font-family: 'Courier New', monospace;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #game-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      background: #0a0a0a;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    #loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 14px;
+      color: #666;
+      letter-spacing: 2px;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <div id="loading">初始化智慧进化...</div>
+  </div>
+
+  <!-- 核心配置 -->
+  <script src="js/config.js"></script>
+
+  <!-- 基础系统 -->
+  <script src="js/genes.js"></script>
+  <script src="js/neural-network.js"></script>
+  <script src="js/memory.js"></script>
+
+  <!-- 行为系统 -->
+  <script src="js/behavior.js"></script>
+
+  <!-- 生命实体 -->
+  <script src="js/entity.js"></script>
+
+  <!-- 世界系统 -->
+  <script src="js/world.js"></script>
+
+  <!-- 进化系统 -->
+  <script src="js/evolution.js"></script>
+  <script src="js/species.js"></script>
+
+  <!-- 环境与生态 -->
+  <script src="js/adaptive-pressure.js"></script>
+  <script src="js/environment.js"></script>
+  <script src="js/ecology.js"></script>
+
+  <!-- 智慧系统 -->
+  <script src="js/wisdom.js"></script>
+  <script src="js/telemetry.js"></script>
+
+  <!-- 渲染与UI -->
+  <script src="js/renderer.js"></script>
+  <script src="js/ui-controller.js"></script>
+
+  <!-- 主入口 -->
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,3781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智慧进化 - Wisdom Evolution</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #000;
+      color: #fff;
+      font-family: 'Courier New', monospace;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #game-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      background: #0a0a0a;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    #loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 14px;
+      color: #666;
+      letter-spacing: 2px;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <div id="loading">初始化智慧进化...</div>
+  </div>
+
+  <!-- 核心配置 -->
+  <script>
+// ===== config.js =====
+// ===== 智慧进化 - 全局配置 =====
+const CONFIG = {
+  // 世界
+  WORLD: {
+    WIDTH: 200,
+    HEIGHT: 200,
+    CELL_SIZE: 4, // 每个逻辑格渲染为4x4像素
+    TICK_RATE: 30, // ticks/秒
+    TOROIDAL: true, // 环形边界
+  },
+  
+  // 实体
+  ENTITY: {
+    INITIAL_COUNT: 80,
+    MAX_COUNT: 600,
+    INITIAL_ENERGY: 50,
+    ENERGY_MAX: 100,
+    
+    // 基因范围
+    GENE_RANGES: {
+      sensorRange: { min: 1, max: 10, default: 3 },
+      sensorAngle: { min: 45, max: 360, default: 180 },
+      speed: { min: 0, max: 3, default: 1 },
+      turnRate: { min: 0, max: 1, default: 0.3 },
+      metabolism: { min: 0.1, max: 2, default: 1 },
+      energyEfficiency: { min: 0.5, max: 2, default: 1 },
+      lifespan: { min: 100, max: 1000, default: 500 },
+      reproductionThreshold: { min: 30, max: 80, default: 60 },
+      reproductionCost: { min: 10, max: 40, default: 25 },
+      aggression: { min: 0, max: 1, default: 0.1 },
+      cooperation: { min: 0, max: 1, default: 0.1 },
+      curiosity: { min: 0, max: 1, default: 0.5 },
+      fearResponse: { min: 0, max: 1, default: 0.5 },
+      learningRate: { min: 0.001, max: 0.1, default: 0.01 },
+      memorySize: { min: 1, max: 20, default: 5 },
+      hiddenNeurons: { min: 2, max: 16, default: 6 },
+      mutationRate: { min: 0.01, max: 0.3, default: 0.05 },
+      hue: { min: 0, max: 360, default: 0 },
+      brightness: { min: 0.3, max: 1, default: 0.7 },
+    },
+  },
+  
+  // 神经网络
+  NN: {
+    INPUT_SIZE: 14,
+    OUTPUT_SIZE: 6,
+    WEIGHT_INIT_RANGE: 2,
+  },
+  
+  // 环境
+  ENVIRONMENT: {
+    FOOD_SPAWN_RATE: 0.00025, // 每tick每格的概率
+    FOOD_ENERGY: 20,
+    FOOD_HIGH_ENERGY: 50,
+    SEASON_LENGTH: 1000,
+    DISASTER_CHANCE: 0.001,
+    DISASTER_KILL_RATIO: 0.3,
+    ABUNDANCE_CHANCE: 0.002,
+    PLAGUE_CHANCE: 0.0005,
+  },
+
+  // 韧性压力：像河流文明一样，在丰饶、泛滥、淤积、干旱之间循环
+  PRESSURE: {
+    ENABLED: true,
+    CYCLE_LENGTH: 1200,
+    RIVER_AMPLITUDE: 32,
+    RIVER_DRIFT_RATE: 0.006,
+    RIVER_DRIFT_AMPLITUDE: 18,
+    RIVER_RENDER_REFRESH: 90,
+    FERTILE_BANK_WIDTH: 8,
+    FLOOD_CORE_WIDTH: 3,
+    FLOOD_BANK_WIDTH: 7,
+    FLOOD_REFRESH_INTERVAL: 80,
+    FLOOD_FOOD_EROSION_CHANCE: 0.82,
+    FLOOD_ENERGY_DRAIN: 0.18,
+    DROUGHT_ENERGY_DRAIN: 0.025,
+    SOLAR_CYCLE_LENGTH: 900,
+    SOLAR_SAFE_INTENSITY: 0.62,
+    SOLAR_HEAT_DRAIN: 0.032,
+    CROWDING_START_RATIO: 0.78,
+    CROWDING_DRAIN: 0.018,
+    CROWDING_BUCKET_SIZE: 7,
+    RESOURCE_DEPLETION_START_RATIO: 0.58,
+    RESOURCE_DEPLETION_MAX: 0.55,
+    REPRODUCTION_STRESS_THRESHOLD: 24,
+    REPRODUCTION_STRESS_COOLDOWN: 1.1,
+    REPRODUCTION_STRESS_COST: 0.55,
+    FOOD_PER_BURST: 8,
+  },
+
+  // 演化观测系统
+  TELEMETRY: {
+    SAMPLE_INTERVAL: 50,
+    LOG_INTERVAL: 500,
+    MAX_SAMPLES: 2000,
+  },
+  
+  // 智慧计算
+  WISDOM: {
+    STAGES: [
+      { name: '本能期', range: [0, 20], color: '#aaaaaa' },
+      { name: '反应期', range: [20, 40], color: '#3498db' },
+      { name: '学习期', range: [40, 60], color: '#2ecc71' },
+      { name: '协作期', range: [60, 75], color: '#f1c40f' },
+      { name: '智慧期', range: [75, 90], color: '#9b59b6' },
+      { name: '觉醒期', range: [90, 1000], color: 'rainbow' },
+    ],
+  },
+  
+  // 奖励系数
+  REWARDS: {
+    FOOD: 1.0,
+    FOOD_HIGH: 1.5,
+    REPRODUCE: 0.5,
+    COOPERATE: 0.2,
+    DANGER: -1.0,
+    ATTACKED: -0.5,
+    TICK_COST: -0.05,
+    EXPLORE: 0.1,
+    IDLE_ENERGY_FIELD: 0.05,
+  },
+  
+  // 物种
+  SPECIES: {
+    SIMILARITY_THRESHOLD: 0.86, // 基因相似度达到86%视为同种
+    MERGE_THRESHOLD: 0.94, // 代表基因高度接近时合并物种
+  },
+};
+
+// 工具函数
+const Utils = {
+  clamp: (v, min, max) => Math.max(min, Math.min(max, v)),
+  random: (min, max) => min + Math.random() * (max - min),
+  randomInt: (min, max) => Math.floor(min + Math.random() * (max - min + 1)),
+  gaussianRandom: (mean = 0, stdDev = 1) => {
+    const u = 1 - Math.random();
+    const v = Math.random();
+    const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    return mean + z * stdDev;
+  },
+  distance: (x1, y1, x2, y2) => {
+    const dx = Math.abs(x1 - x2);
+    const dy = Math.abs(y1 - y2);
+    return Math.sqrt(Math.min(dx, CONFIG.WORLD.WIDTH - dx) ** 2 + Math.min(dy, CONFIG.WORLD.HEIGHT - dy) ** 2);
+  },
+  distanceSquared: (x1, y1, x2, y2) => {
+    const dx = Math.abs(x1 - x2);
+    const dy = Math.abs(y1 - y2);
+    return Math.min(dx, CONFIG.WORLD.WIDTH - dx) ** 2 + Math.min(dy, CONFIG.WORLD.HEIGHT - dy) ** 2;
+  },
+  wrap: (v, max) => (v + max) % max,
+  lerp: (a, b, t) => a + (b - a) * t,
+};
+
+</script>
+
+  <!-- 基础系统 -->
+  <script>
+// ===== genes.js =====
+// ===== 基因系统 =====
+class Genes {
+  static createRandom() {
+    const genes = {};
+    const ranges = CONFIG.ENTITY.GENE_RANGES;
+    for (const key in ranges) {
+      const range = ranges[key];
+      if (key === 'hue') {
+        genes[key] = Utils.random(range.min, range.max);
+        continue;
+      }
+      const base = range.default !== undefined
+        ? range.default
+        : (range.min + range.max) / 2;
+      const spread = (range.max - range.min) * 0.15;
+      genes[key] = Utils.clamp(
+        base + Utils.gaussianRandom(0, spread),
+        range.min,
+        range.max
+      );
+    }
+    return genes;
+  }
+
+  static createFromParent(parentGenes) {
+    const genes = {};
+    for (const key in parentGenes) {
+      genes[key] = parentGenes[key];
+    }
+    return Genes.mutate(genes);
+  }
+
+  static mutate(genes) {
+    const ranges = CONFIG.ENTITY.GENE_RANGES;
+    const mutationRate = genes.mutationRate;
+    const result = {};
+    for (const key in genes) {
+      result[key] = genes[key];
+    }
+
+    for (const key in result) {
+      if (Math.random() < mutationRate) {
+        const range = ranges[key];
+        const variance = (range.max - range.min) * 0.1;
+        result[key] += Utils.gaussianRandom(0, variance);
+        result[key] = Utils.clamp(result[key], range.min, range.max);
+      }
+    }
+
+    return result;
+  }
+
+  static crossover(genes1, genes2) {
+    const childGenes = {};
+    for (const key in genes1) {
+      childGenes[key] = Math.random() < 0.5 ? genes1[key] : genes2[key];
+    }
+    return childGenes;
+  }
+
+  static calculateSimilarity(genes1, genes2) {
+    const ranges = CONFIG.ENTITY.GENE_RANGES;
+    let sumSq = 0;
+    let totalWeight = 0;
+    const weights = {
+      hue: 0.15,
+      brightness: 0.25,
+      hiddenNeurons: 0.6,
+    };
+
+    for (const key in genes1) {
+      const range = ranges[key];
+      if (!range) continue;
+      const rangeWidth = range.max - range.min;
+      if (rangeWidth === 0) continue;
+      let diff = genes1[key] - genes2[key];
+      if (key === 'hue') {
+        diff = Math.abs(diff) % 360;
+        diff = Math.min(diff, 360 - diff);
+      }
+      const normalizedDiff = diff / rangeWidth;
+      const weight = weights[key] || 1;
+      sumSq += normalizedDiff * normalizedDiff * weight;
+      totalWeight += weight;
+    }
+
+    const distance = Math.sqrt(sumSq / Math.max(totalWeight, 1));
+    return 1 / (1 + distance);
+  }
+
+  static toArray(genes) {
+    const ranges = CONFIG.ENTITY.GENE_RANGES;
+    const array = [];
+    for (const key in genes) {
+      const range = ranges[key];
+      if (!range) continue;
+      const normalized = (genes[key] - range.min) / (range.max - range.min);
+      array.push(normalized);
+    }
+    return array;
+  }
+}
+
+</script>
+  <script>
+// ===== neural-network.js =====
+// ===== 神经网络系统 =====
+class NeuralNetwork {
+  constructor(inputSize, hiddenSize, outputSize) {
+    this.inputSize = inputSize;
+    this.hiddenSize = hiddenSize;
+    this.outputSize = outputSize;
+    const initRange = CONFIG.NN.WEIGHT_INIT_RANGE;
+
+    // 输入层 -> 隐藏层权重: inputSize × hiddenSize
+    this.weightsIH = [];
+    for (let i = 0; i < inputSize; i++) {
+      this.weightsIH[i] = [];
+      for (let h = 0; h < hiddenSize; h++) {
+        this.weightsIH[i][h] = Utils.random(-initRange, initRange);
+      }
+    }
+
+    // 隐藏层 -> 输出层权重: hiddenSize × outputSize
+    this.weightsHO = [];
+    for (let h = 0; h < hiddenSize; h++) {
+      this.weightsHO[h] = [];
+      for (let o = 0; o < outputSize; o++) {
+        this.weightsHO[h][o] = Utils.random(-initRange, initRange);
+      }
+    }
+
+    // 偏置
+    this.biasH = [];
+    for (let h = 0; h < hiddenSize; h++) {
+      this.biasH[h] = Utils.random(-initRange, initRange);
+    }
+
+    this.biasO = [];
+    for (let o = 0; o < outputSize; o++) {
+      this.biasO[o] = Utils.random(-initRange, initRange);
+    }
+  }
+
+  forward(inputs) {
+    // 1. 隐藏层: hidden = ReLU(inputs × weightsIH + biasH)
+    const hidden = [];
+    for (let h = 0; h < this.hiddenSize; h++) {
+      let sum = this.biasH[h];
+      for (let i = 0; i < this.inputSize; i++) {
+        sum += inputs[i] * this.weightsIH[i][h];
+      }
+      hidden[h] = Math.max(0, sum); // ReLU
+    }
+
+    // 2. 输出层: outputs = softmax(hidden × weightsHO + biasO)
+    const outputs = [];
+    for (let o = 0; o < this.outputSize; o++) {
+      let sum = this.biasO[o];
+      for (let h = 0; h < this.hiddenSize; h++) {
+        sum += hidden[h] * this.weightsHO[h][o];
+      }
+      outputs[o] = sum;
+    }
+
+    // Softmax (数值稳定版本)
+    const maxVal = Math.max(...outputs);
+    const expValues = outputs.map(v => Math.exp(v - maxVal));
+    const sumExp = expValues.reduce((a, b) => a + b, 0);
+    return expValues.map(v => v / sumExp);
+  }
+
+  mutate(rate, strength) {
+    // 变异 weightsIH
+    for (let i = 0; i < this.inputSize; i++) {
+      for (let h = 0; h < this.hiddenSize; h++) {
+        if (Math.random() < rate) {
+          this.weightsIH[i][h] += strength * Utils.gaussianRandom(0, 1);
+        }
+      }
+    }
+
+    // 变异 weightsHO
+    for (let h = 0; h < this.hiddenSize; h++) {
+      for (let o = 0; o < this.outputSize; o++) {
+        if (Math.random() < rate) {
+          this.weightsHO[h][o] += strength * Utils.gaussianRandom(0, 1);
+        }
+      }
+    }
+
+    // 变异 biasH
+    for (let h = 0; h < this.hiddenSize; h++) {
+      if (Math.random() < rate) {
+        this.biasH[h] += strength * Utils.gaussianRandom(0, 1);
+      }
+    }
+
+    // 变异 biasO
+    for (let o = 0; o < this.outputSize; o++) {
+      if (Math.random() < rate) {
+        this.biasO[o] += strength * Utils.gaussianRandom(0, 1);
+      }
+    }
+  }
+
+  clone() {
+    const nn = new NeuralNetwork(this.inputSize, this.hiddenSize, this.outputSize);
+    nn.weightsIH = this.weightsIH.map(row => [...row]);
+    nn.weightsHO = this.weightsHO.map(row => [...row]);
+    nn.biasH = [...this.biasH];
+    nn.biasO = [...this.biasO];
+    return nn;
+  }
+
+  reinforce(inputs, action, reward, learningRate) {
+    if (action < 0 || action >= this.outputSize) return;
+    if (Math.abs(reward) < 0.01) return;
+
+    // 前向传播获取隐藏层激活值
+    const hidden = [];
+    for (let h = 0; h < this.hiddenSize; h++) {
+      let sum = this.biasH[h];
+      for (let i = 0; i < this.inputSize; i++) {
+        sum += inputs[i] * this.weightsIH[i][h];
+      }
+      hidden[h] = Math.max(0, sum); // ReLU
+    }
+
+    // 根据奖励方向调整选中 action 对应的输出权重
+    const adjust = reward * learningRate * 0.1;
+    for (let h = 0; h < this.hiddenSize; h++) {
+      if (hidden[h] > 0) {
+        this.weightsHO[h][action] += adjust * hidden[h];
+      }
+    }
+    // 同时微调偏置
+    this.biasO[action] += adjust;
+  }
+
+  getWeightStats() {
+    let sum = 0;
+    let count = 0;
+    let max = -Infinity;
+    let min = Infinity;
+
+    const processWeight = (w) => {
+      sum += w;
+      count++;
+      if (w > max) max = w;
+      if (w < min) min = w;
+    };
+
+    for (let i = 0; i < this.inputSize; i++) {
+      for (let h = 0; h < this.hiddenSize; h++) {
+        processWeight(this.weightsIH[i][h]);
+      }
+    }
+
+    for (let h = 0; h < this.hiddenSize; h++) {
+      for (let o = 0; o < this.outputSize; o++) {
+        processWeight(this.weightsHO[h][o]);
+      }
+    }
+
+    for (let h = 0; h < this.hiddenSize; h++) {
+      processWeight(this.biasH[h]);
+    }
+
+    for (let o = 0; o < this.outputSize; o++) {
+      processWeight(this.biasO[o]);
+    }
+
+    return {
+      avg: count > 0 ? sum / count : 0,
+      max: count > 0 ? max : 0,
+      min: count > 0 ? min : 0,
+      count,
+    };
+  }
+}
+
+</script>
+  <script>
+// ===== memory.js =====
+// ===== 记忆系统 =====
+class Memory {
+  constructor(capacity) {
+    this.capacity = capacity;
+    this.experiences = []; // { state: number[], action: number, reward: number, tick: number }
+    this.foodLocations = []; // { x, y, tick }
+    this.dangerLocations = []; // { x, y, tick }
+    this.socialMemory = new Map(); // entityId -> { x, y, relationship, lastSeen }
+    this.visitedCells = new Set(); // "x,y"
+  }
+
+  addExperience(state, action, reward, tick) {
+    this.experiences.push({
+      state: [...state],
+      action,
+      reward,
+      tick,
+    });
+    // 环形缓冲，超出容量时移除最旧的
+    if (this.experiences.length > this.capacity) {
+      this.experiences.shift();
+    }
+  }
+
+  getRecentAverageReward(window = 10) {
+    const len = this.experiences.length;
+    if (len === 0) return 0;
+    const start = Math.max(0, len - window);
+    let sum = 0;
+    let count = 0;
+    for (let i = start; i < len; i++) {
+      sum += this.experiences[i].reward;
+      count++;
+    }
+    return count > 0 ? sum / count : 0;
+  }
+
+  rememberFood(x, y, tick) {
+    this.foodLocations.push({ x, y, tick });
+    if (this.foodLocations.length > 20) {
+      this.foodLocations.shift();
+    }
+  }
+
+  rememberDanger(x, y, tick) {
+    this.dangerLocations.push({ x, y, tick });
+    if (this.dangerLocations.length > 20) {
+      this.dangerLocations.shift();
+    }
+  }
+
+  rememberEntity(id, x, y, relationship, tick) {
+    this.socialMemory.set(id, { x, y, relationship, lastSeen: tick });
+  }
+
+  markVisited(x, y) {
+    this.visitedCells.add(`${Math.round(x)},${Math.round(y)}`);
+  }
+
+  getExplorationScore() {
+    return Math.log(1 + this.visitedCells.size) / 10;
+  }
+
+  getFoodMemoryNear(x, y, range) {
+    const results = [];
+    for (let i = this.foodLocations.length - 1; i >= 0; i--) {
+      const m = this.foodLocations[i];
+      const d = Utils.distance(x, y, m.x, m.y);
+      if (d <= range) {
+        results.push(m);
+      }
+      if (results.length >= 3) break;
+    }
+    return results;
+  }
+
+  forgetOld(currentTick, maxAge) {
+    this.foodLocations = this.foodLocations.filter(
+      m => currentTick - m.tick < maxAge
+    );
+    this.dangerLocations = this.dangerLocations.filter(
+      m => currentTick - m.tick < maxAge
+    );
+    // 清理过期的社交记忆
+    for (const [id, mem] of this.socialMemory) {
+      if (currentTick - mem.lastSeen > maxAge) {
+        this.socialMemory.delete(id);
+      }
+    }
+  }
+}
+
+</script>
+
+  <!-- 行为系统 -->
+  <script>
+// ===== behavior.js =====
+// ===== 行为系统 =====
+class Behavior {
+  // 8方向向量: 0=北,1=东北,2=东,3=东南,4=南,5=西南,6=西,7=西北
+  static DX = [0, 1, 1, 1, 0, -1, -1, -1];
+  static DY = [-1, -1, 0, 1, 1, 1, 0, -1];
+
+  static buildSpatialIndex(entities, bucketSize = 10) {
+    const cols = Math.ceil(CONFIG.WORLD.WIDTH / bucketSize);
+    const rows = Math.ceil(CONFIG.WORLD.HEIGHT / bucketSize);
+    const buckets = new Map();
+
+    for (const entity of entities) {
+      if (entity.dead) continue;
+      const bx = Math.floor(Utils.wrap(entity.x, CONFIG.WORLD.WIDTH) / bucketSize);
+      const by = Math.floor(Utils.wrap(entity.y, CONFIG.WORLD.HEIGHT) / bucketSize);
+      const key = `${bx},${by}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(entity);
+    }
+
+    entities.spatialIndex = { bucketSize, cols, rows, buckets };
+  }
+
+  static getNearbyEntities(entity, allEntities, range) {
+    const index = allEntities.spatialIndex;
+    if (!index) return allEntities;
+
+    const { bucketSize, cols, rows, buckets } = index;
+    const bucketRadius = Math.ceil(range / bucketSize) + 1;
+    const baseBx = Math.floor(Utils.wrap(entity.x, CONFIG.WORLD.WIDTH) / bucketSize);
+    const baseBy = Math.floor(Utils.wrap(entity.y, CONFIG.WORLD.HEIGHT) / bucketSize);
+    const nearby = [];
+    const seen = new Set();
+
+    for (let dy = -bucketRadius; dy <= bucketRadius; dy++) {
+      for (let dx = -bucketRadius; dx <= bucketRadius; dx++) {
+        const bx = Utils.wrap(baseBx + dx, cols);
+        const by = Utils.wrap(baseBy + dy, rows);
+        const bucket = buckets.get(`${bx},${by}`);
+        if (!bucket) continue;
+        for (const other of bucket) {
+          if (seen.has(other.id)) continue;
+          seen.add(other.id);
+          nearby.push(other);
+        }
+      }
+    }
+
+    return nearby;
+  }
+
+  // ===== 感知 =====
+  static perceive(entity, world, allEntities) {
+    const inputs = new Array(14).fill(0);
+    const range = Math.round(entity.genes.sensorRange);
+    const dir = entity.direction;
+
+    // 扇区检测统计
+    let frontFood = 0, leftFood = 0, rightFood = 0;
+    let frontDanger = 0, leftDanger = 0, rightDanger = 0;
+    let frontAlly = 0, nearbyDensity = 0;
+
+    // 扫描网格中的环境元素
+    const scanRange = Math.min(range, 10);
+    for (let dy = -scanRange; dy <= scanRange; dy++) {
+      for (let dx = -scanRange; dx <= scanRange; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > scanRange) continue;
+
+        const gx = entity.x + dx;
+        const gy = entity.y + dy;
+        const cell = world.getCell(gx, gy);
+        if (!cell || cell.type === 'empty') continue;
+
+        // 计算相对方向 (0-7)
+        const relDir = this._getRelativeDirection(0, 0, dx, dy);
+        const sector = this._classifySector(dir, relDir);
+        const intensity = 1 / (1 + dist * 0.5);
+
+        if (cell.type === 'food' || cell.type === 'food_high') {
+          if (sector === 'front') frontFood += intensity;
+          else if (sector === 'left') leftFood += intensity;
+          else if (sector === 'right') rightFood += intensity;
+        } else if (cell.type === 'danger') {
+          if (sector === 'front') frontDanger += intensity;
+          else if (sector === 'left') leftDanger += intensity;
+          else if (sector === 'right') rightDanger += intensity;
+        }
+      }
+    }
+
+    // 扫描其他实体
+    for (const other of this.getNearbyEntities(entity, allEntities, scanRange)) {
+      if (other.id === entity.id || other.dead) continue;
+      const d = Utils.distance(entity.x, entity.y, other.x, other.y);
+      if (d > scanRange) continue;
+
+      const intensity = 1 / (1 + d * 0.5);
+      nearbyDensity += intensity;
+
+      const relDir = this._getRelativeDirection(
+        entity.x, entity.y, other.x, other.y
+      );
+      const sector = this._classifySector(dir, relDir);
+
+      if (sector === 'front') {
+        frontAlly += intensity;
+      }
+    }
+
+    // 归一化到 0-1
+    const normalize = (v) => Math.min(1, v);
+    inputs[0] = normalize(frontFood);
+    inputs[1] = normalize(leftFood);
+    inputs[2] = normalize(rightFood);
+    inputs[3] = normalize(frontDanger);
+    inputs[4] = normalize(leftDanger);
+    inputs[5] = normalize(rightDanger);
+    inputs[6] = normalize(frontAlly);
+    inputs[7] = normalize(nearbyDensity);
+
+    // 内部状态
+    inputs[8] = entity.energy / CONFIG.ENTITY.ENERGY_MAX;
+    inputs[9] = entity.age / entity.genes.lifespan;
+    inputs[10] = entity.lastReward;
+    inputs[11] = entity.memory.getRecentAverageReward();
+    inputs[12] = Math.random(); // 随机噪声
+    inputs[13] = Math.sin(entity.age / 100); // 时间节律
+
+    return inputs;
+  }
+
+  // 从 (x1,y1) 到 (x2,y2) 的相对方向 (0-7)
+  static _getRelativeDirection(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    // atan2 返回弧度，转换为8方向索引
+    let angle = Math.atan2(dy, dx); // -PI ~ PI
+    angle = angle + Math.PI; // 0 ~ 2PI
+    // 0方向是北(-y)，所以需要旋转
+    angle = angle - Math.PI / 2; // 旋转使0朝上
+    if (angle < 0) angle += Math.PI * 2;
+    const dir = Math.round((angle / (Math.PI * 2)) * 8) % 8;
+    return dir;
+  }
+
+  // 将相对方向分类到前/左/右扇区
+  static _classifySector(entityDir, relDir) {
+    const diff = (relDir - entityDir + 8) % 8;
+    if (diff === 0 || diff === 1 || diff === 7) return 'front';
+    if (diff === 2 || diff === 3) return 'right';
+    if (diff === 5 || diff === 6) return 'left';
+    return 'back'; // diff === 4
+  }
+
+  // ===== 执行行动 =====
+  static execute(entity, action, world, allEntities) {
+    switch (action) {
+      case 0:
+        return Behavior.moveForward(entity, world);
+      case 1:
+        return Behavior.turnLeft(entity);
+      case 2:
+        return Behavior.turnRight(entity);
+      case 3:
+        return Behavior.idle(entity, world);
+      case 4:
+        return Behavior.reproduce(entity, allEntities, world);
+      case 5:
+        return Behavior.interact(entity, allEntities);
+      default:
+        return 0;
+    }
+  }
+
+  // ===== 各行动实现 =====
+  static moveForward(entity, world) {
+    const dx = Behavior.DX[entity.direction];
+    const dy = Behavior.DY[entity.direction];
+    const speed = Math.max(1, Math.round(entity.genes.speed));
+
+    let reward = 0;
+    let moved = false;
+
+    for (let step = 0; step < speed; step++) {
+      const newX = Utils.wrap(entity.x + dx, CONFIG.WORLD.WIDTH);
+      const newY = Utils.wrap(entity.y + dy, CONFIG.WORLD.HEIGHT);
+
+      // 检查障碍物
+      const cell = world.getCell(newX, newY);
+      if (cell && cell.type === 'obstacle') {
+        break; // 无法通过
+      }
+
+      entity.x = newX;
+      entity.y = newY;
+      moved = true;
+
+      // 检查到达格子的内容
+      if (cell) {
+        if (cell.type === 'food' || cell.type === 'food_high') {
+          // 吃食物
+          const energyGain =
+            (cell.energy || CONFIG.ENVIRONMENT.FOOD_ENERGY) *
+            entity.genes.energyEfficiency;
+          entity.energy = Math.min(
+            CONFIG.ENTITY.ENERGY_MAX,
+            entity.energy + energyGain
+          );
+          entity.foodEaten++;
+          entity.memory.rememberFood(newX, newY, entity.age);
+          world.setCell(newX, newY, { type: 'empty' });
+          reward +=
+            cell.type === 'food_high'
+              ? CONFIG.REWARDS.FOOD_HIGH
+              : CONFIG.REWARDS.FOOD;
+        } else if (cell.type === 'danger') {
+          // 遇到危险
+          entity.energy -= 10 * entity.genes.fearResponse;
+          entity.memory.rememberDanger(newX, newY, entity.age);
+          reward += CONFIG.REWARDS.DANGER;
+        }
+      }
+    }
+
+    // 移动消耗能量
+    entity.energy -= 0.5 * entity.genes.metabolism;
+
+    // 探索奖励（访问新格子）
+    const cellKey = `${Math.round(entity.x)},${Math.round(entity.y)}`;
+    if (!entity.memory.visitedCells.has(cellKey)) {
+      reward += CONFIG.REWARDS.EXPLORE;
+    }
+
+    return reward;
+  }
+
+  static turnLeft(entity) {
+    entity.direction = (entity.direction + 7) % 8;
+    entity.energy -= 0.1 * entity.genes.metabolism;
+    return 0;
+  }
+
+  static turnRight(entity) {
+    entity.direction = (entity.direction + 1) % 8;
+    entity.energy -= 0.1 * entity.genes.metabolism;
+    return 0;
+  }
+
+  static idle(entity, world) {
+    entity.energy -= 0.2 * entity.genes.metabolism;
+
+    // 如果在能量场上，恢复少量能量
+    const cell = world.getCell(entity.x, entity.y);
+    if (cell && cell.type === 'energy_field') {
+      entity.energy = Math.min(
+        CONFIG.ENTITY.ENERGY_MAX,
+        entity.energy + 1
+      );
+      return CONFIG.REWARDS.IDLE_ENERGY_FIELD;
+    }
+    return -0.01; // 略微负面，避免永远休息
+  }
+
+  static reproduce(entity, allEntities, world) {
+    if (typeof evolution !== 'undefined' && evolution) {
+      return evolution.tryReproduce(entity, allEntities, world);
+    }
+    return 0;
+  }
+
+  static interact(entity, allEntities) {
+    // 找到最近的同类
+    let nearest = null;
+    let nearestDist = Infinity;
+    const interactRange = 3;
+
+    for (const other of Behavior.getNearbyEntities(entity, allEntities, interactRange)) {
+      if (other.id === entity.id || other.dead) continue;
+      const d = Utils.distance(entity.x, entity.y, other.x, other.y);
+      if (d < nearestDist && d <= interactRange) {
+        nearestDist = d;
+        nearest = other;
+      }
+    }
+
+    if (!nearest) return 0;
+
+    // 更新社交记忆
+    const relationship =
+      entity.genes.cooperation > 0.5 && nearest.genes.cooperation > 0.5
+        ? 'friendly'
+        : entity.genes.aggression > 0.5 && nearest.genes.aggression < 0.3
+          ? 'hostile'
+          : 'neutral';
+
+    entity.memory.rememberEntity(nearest.id, nearest.x, nearest.y, relationship, entity.age);
+    nearest.memory.rememberEntity(entity.id, entity.x, entity.y, relationship, nearest.age);
+
+    // 协作：双方 cooperation > 0.5
+    if (entity.genes.cooperation > 0.5 && nearest.genes.cooperation > 0.5) {
+      const energyShare = 3;
+      entity.energy = Math.min(CONFIG.ENTITY.ENERGY_MAX, entity.energy + energyShare);
+      nearest.energy = Math.min(CONFIG.ENTITY.ENERGY_MAX, nearest.energy + energyShare);
+      entity.cooperations++;
+      nearest.cooperations++;
+      return CONFIG.REWARDS.COOPERATE;
+    }
+
+    // 攻击：entity.aggression > 0.5 且目标 aggression < 0.3
+    if (entity.genes.aggression > 0.5 && nearest.genes.aggression < 0.3) {
+      const stealAmount = 5;
+      nearest.energy -= stealAmount;
+      entity.energy = Math.min(CONFIG.ENTITY.ENERGY_MAX, entity.energy + stealAmount * 0.5);
+      entity.attacksMade++;
+      nearest.attacksReceived++;
+      return CONFIG.REWARDS.ATTACKED; // 对攻击者来说也是负面体验
+    }
+
+    // 中性互动
+    return 0;
+  }
+}
+
+</script>
+
+  <!-- 生命实体 -->
+  <script>
+// ===== entity.js =====
+// ===== 生命实体系统 =====
+class Entity {
+  static nextId = 0;
+
+  constructor(x, y, parentGenes = null, generation = 0) {
+    this.id = Entity.nextId++;
+    this.x = x;
+    this.y = y;
+    this.energy = CONFIG.ENTITY.INITIAL_ENERGY;
+    this.age = 0;
+    this.generation = generation;
+    this.species = null; // 由 SpeciesManager 设置
+    this.dead = false;
+    this.direction = Utils.randomInt(0, 7);
+
+    this.lastReward = 0;
+    this.totalReward = 0;
+    this.children = 0;
+    this.foodEaten = 0;
+    this.cooperations = 0;
+    this.attacksMade = 0;
+    this.attacksReceived = 0;
+    this.learningProgress = [];
+    this.lastReproductionAge = -Infinity;
+
+    // 基因
+    this.genes = parentGenes
+      ? { ...parentGenes }
+      : Genes.createRandom();
+
+    // 神经网络
+    const hiddenSize = Math.max(
+      2,
+      Math.min(16, Math.round(this.genes.hiddenNeurons))
+    );
+    this.brain = new NeuralNetwork(
+      CONFIG.NN.INPUT_SIZE,
+      hiddenSize,
+      CONFIG.NN.OUTPUT_SIZE
+    );
+
+    // 如果继承父代大脑（当 parentGenes 不为null时）
+    // 注：实际大脑遗传在 evolution.createChild 中处理
+    // 这里仅初始化，父代大脑由外部设置
+
+    // 记忆
+    const memSize = Math.max(1, Math.min(20, Math.round(this.genes.memorySize)));
+    this.memory = new Memory(memSize);
+  }
+
+  update(world, allEntities) {
+    if (this.dead) return;
+
+    // 1. 代谢和年龄
+    this.age++;
+    this.energy -= this.genes.metabolism * 0.15;
+    this.traumaExposure = Math.max(0, (this.traumaExposure || 0) * 0.996);
+
+    // 2. 死亡检查
+    if (this.energy <= 0 || this.age >= this.genes.lifespan) {
+      this.dead = true;
+      return;
+    }
+
+    // 3. 感知
+    const inputs = Behavior.perceive(this, world, allEntities);
+
+    // 4. 思考
+    const outputs = this.brain.forward(inputs);
+
+    // 5. 选择行动（带探索的softmax）
+    const action = this.selectAction(outputs);
+
+    // 6. 执行
+    const actionReward = Behavior.execute(this, action, world, allEntities);
+    const pressureReward = this.pendingPressureReward || 0;
+    this.pendingPressureReward = 0;
+    const reward = actionReward + pressureReward;
+
+    // 7. 记录
+    this.lastReward = reward;
+    this.totalReward += reward;
+    this.energy = Utils.clamp(this.energy, 0, CONFIG.ENTITY.ENERGY_MAX);
+    this.memory.addExperience(inputs, action, reward, this.age);
+    this.memory.markVisited(this.x, this.y);
+
+    // 8. 学习
+    if (Math.abs(reward) > 0.01) {
+      this.brain.reinforce(inputs, action, reward, this.genes.learningRate);
+      this.learningProgress.push(reward);
+      if (this.learningProgress.length > 100) this.learningProgress.shift();
+    }
+
+    // 9. 定期遗忘
+    if (this.age % 50 === 0) {
+      this.memory.forgetOld(this.age, 500);
+    }
+  }
+
+  selectAction(outputs) {
+    // 温度参数由 curiosity 基因控制
+    // 高 curiosity -> 更多探索（更均匀的分布）
+    // 低 curiosity -> 更多利用（偏向最大值）
+    const temperature = 0.5 + this.genes.curiosity * 2; // 0.5 ~ 2.5
+
+    // 加权采样
+    const expValues = outputs.map((v) => Math.exp(v / temperature));
+    const sum = expValues.reduce((a, b) => a + b, 0);
+    const probs = expValues.map((v) => v / sum);
+
+    let r = Math.random();
+    for (let i = 0; i < probs.length; i++) {
+      r -= probs[i];
+      if (r <= 0) return i;
+    }
+    return probs.length - 1;
+  }
+
+  getColor() {
+    const h = Math.round(this.genes.hue);
+    const s = 70;
+    const l = Math.round(40 + this.genes.brightness * 40); // 40-80%
+    return `hsl(${h}, ${s}%, ${l}%)`;
+  }
+
+  getStats() {
+    return {
+      id: this.id,
+      energy: this.energy.toFixed(1),
+      age: this.age,
+      generation: this.generation,
+      species: this.species,
+      foodEaten: this.foodEaten,
+      cooperations: this.cooperations,
+      totalReward: this.totalReward.toFixed(2),
+    };
+  }
+}
+
+</script>
+
+  <!-- 世界系统 -->
+  <script>
+// ===== world.js =====
+// ===== 世界系统 =====
+class World {
+  constructor() {
+    this.width = CONFIG.WORLD.WIDTH;
+    this.height = CONFIG.WORLD.HEIGHT;
+    this.tick = 0;
+
+    // 网格：每个格子 { type: 'empty'|'food'|'food_high'|'danger'|'energy_field'|'obstacle', ... }
+    this.grid = [];
+    for (let y = 0; y < this.height; y++) {
+      this.grid[y] = [];
+      for (let x = 0; x < this.width; x++) {
+        this.grid[y][x] = { type: 'empty' };
+      }
+    }
+
+    // 持久性区域
+    this.energyFields = [];
+    this.dangerZones = [];
+    this.obstacles = [];
+
+    // 初始化一些环境特征
+    this.initEnvironment();
+  }
+
+  initEnvironment() {
+    // 3-5个能量场
+    const numFields = Utils.randomInt(3, 5);
+    for (let i = 0; i < numFields; i++) {
+      const cx = Utils.randomInt(20, this.width - 20);
+      const cy = Utils.randomInt(20, this.height - 20);
+      const r = Utils.randomInt(5, 12);
+      this.energyFields.push({ x: cx, y: cy, radius: r });
+      this.applyCircularZone(cx, cy, r, 'energy_field');
+    }
+
+    // 2-4个危险区
+    const numDanger = Utils.randomInt(2, 4);
+    for (let i = 0; i < numDanger; i++) {
+      const cx = Utils.randomInt(20, this.width - 20);
+      const cy = Utils.randomInt(20, this.height - 20);
+      const r = Utils.randomInt(4, 10);
+      this.dangerZones.push({ x: cx, y: cy, radius: r });
+      this.applyCircularZone(cx, cy, r, 'danger');
+    }
+
+    // 10-20个障碍物
+    const numObs = Utils.randomInt(10, 20);
+    for (let i = 0; i < numObs; i++) {
+      const ox = Utils.randomInt(10, this.width - 10);
+      const oy = Utils.randomInt(10, this.height - 10);
+      const size = Utils.randomInt(2, 5);
+      this.obstacles.push({ x: ox, y: oy, w: size, h: size });
+      for (let dy = 0; dy < size; dy++) {
+        for (let dx = 0; dx < size; dx++) {
+          this.setCell(ox + dx, oy + dy, { type: 'obstacle' });
+        }
+      }
+    }
+  }
+
+  applyCircularZone(cx, cy, r, type) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy <= r * r) {
+          this.setCell(cx + dx, cy + dy, {
+            type,
+            centerX: cx,
+            centerY: cy,
+            radius: r,
+          });
+        }
+      }
+    }
+  }
+
+  update(tick) {
+    this.tick = tick;
+
+    // 食物生成
+    const seasonMult = this.getSeasonMultiplier(tick);
+    const populationRatio =
+      typeof entities !== 'undefined' && Array.isArray(entities)
+        ? entities.length / CONFIG.ENTITY.MAX_COUNT
+        : 0;
+    const pressureCfg = CONFIG.PRESSURE || {};
+    const depletionStart = pressureCfg.RESOURCE_DEPLETION_START_RATIO || 1;
+    const depletion = populationRatio > depletionStart
+      ? Utils.clamp(
+          (populationRatio - depletionStart) / Math.max(0.01, 1 - depletionStart),
+          0,
+          pressureCfg.RESOURCE_DEPLETION_MAX || 0
+        )
+      : 0;
+    const spawnRate = CONFIG.ENVIRONMENT.FOOD_SPAWN_RATE * seasonMult * (1 - depletion);
+    const numSpawns = Math.floor(spawnRate * this.width * this.height);
+
+    for (let i = 0; i < numSpawns; i++) {
+      const x = Utils.randomInt(0, this.width - 1);
+      const y = Utils.randomInt(0, this.height - 1);
+      const cell = this.getCell(x, y);
+      if (cell.type === 'empty') {
+        // 5%概率高能量食物
+        const isHighEnergy = Math.random() < 0.05;
+        this.setCell(x, y, {
+          type: isHighEnergy ? 'food_high' : 'food',
+          energy: isHighEnergy
+            ? CONFIG.ENVIRONMENT.FOOD_HIGH_ENERGY
+            : CONFIG.ENVIRONMENT.FOOD_ENERGY,
+        });
+      }
+    }
+  }
+
+  getSeasonMultiplier(tick) {
+    const seasonProgress =
+      (tick % CONFIG.ENVIRONMENT.SEASON_LENGTH) /
+      CONFIG.ENVIRONMENT.SEASON_LENGTH;
+    return 0.5 + 1.5 * (0.5 + 0.5 * Math.sin(seasonProgress * Math.PI * 2));
+  }
+
+  getCell(x, y) {
+    const wx = Utils.wrap(x, this.width);
+    const wy = Utils.wrap(y, this.height);
+    return this.grid[wy][wx];
+  }
+
+  setCell(x, y, value) {
+    const wx = Utils.wrap(x, this.width);
+    const wy = Utils.wrap(y, this.height);
+    this.grid[wy][wx] = value;
+  }
+
+  spawnFoodAt(x, y, type = 'food') {
+    const cell = this.getCell(x, y);
+    if (cell.type === 'empty') {
+      this.setCell(x, y, {
+        type,
+        energy:
+          type === 'food_high'
+            ? CONFIG.ENVIRONMENT.FOOD_HIGH_ENERGY
+            : CONFIG.ENVIRONMENT.FOOD_ENERGY,
+      });
+      return true;
+    }
+    return false;
+  }
+
+  getFoodInRange(x, y, range) {
+    const results = [];
+    const r = Math.ceil(range);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > range) continue;
+        const cell = this.getCell(x + dx, y + dy);
+        if (cell && (cell.type === 'food' || cell.type === 'food_high')) {
+          results.push({
+            x: x + dx,
+            y: y + dy,
+            type: cell.type,
+            energy: cell.energy,
+            dist: d,
+          });
+        }
+      }
+    }
+    return results;
+  }
+
+  getDangerInRange(x, y, range) {
+    const results = [];
+    const r = Math.ceil(range);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > range) continue;
+        const cell = this.getCell(x + dx, y + dy);
+        if (cell && cell.type === 'danger') {
+          results.push({
+            x: x + dx,
+            y: y + dy,
+            type: cell.type,
+            dist: d,
+          });
+        }
+      }
+    }
+    return results;
+  }
+
+  getEntitiesInRange(x, y, range, allEntities) {
+    return allEntities.filter((e) => {
+      if (e.x === x && e.y === y) return false;
+      const d = Utils.distance(x, y, e.x, e.y);
+      return d <= range;
+    });
+  }
+}
+
+</script>
+
+  <!-- 进化系统 -->
+  <script>
+// ===== evolution.js =====
+// ===== 进化系统 =====
+class Evolution {
+  constructor() {
+    this.reproductionQueue = [];
+    this.totalBirths = 0;
+    this.totalDeaths = 0;
+    this.maxGeneration = 0;
+    this.averageGeneration = 0;
+    this.birthHistory = [];
+    this.deathHistory = [];
+  }
+
+  update(entities, world) {
+    // 处理繁殖队列
+    // 打乱顺序避免偏置
+    for (let i = this.reproductionQueue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.reproductionQueue[i], this.reproductionQueue[j]] = [this.reproductionQueue[j], this.reproductionQueue[i]];
+    }
+
+    for (const request of this.reproductionQueue) {
+      const parent = request.entity;
+      if (!parent || parent.dead || !entities.includes(parent)) continue;
+      if (entities.length >= CONFIG.ENTITY.MAX_COUNT) break;
+
+      const child = this.createChild(parent, entities, world);
+      if (child) {
+        entities.push(child);
+        this.totalBirths++;
+        if (child.generation > this.maxGeneration) {
+          this.maxGeneration = child.generation;
+        }
+      }
+    }
+    this.reproductionQueue = [];
+
+    // 更新平均世代
+    if (entities.length > 0) {
+      this.averageGeneration = entities.reduce((s, e) => s + e.generation, 0) / entities.length;
+    }
+
+    // 记录历史（每10 tick）
+    if (tick % 10 === 0) {
+      this.birthHistory.push(this.totalBirths);
+      this.deathHistory.push(this.totalDeaths);
+      if (this.birthHistory.length > 200) this.birthHistory.shift();
+      if (this.deathHistory.length > 200) this.deathHistory.shift();
+    }
+  }
+
+  tryReproduce(entity, entities, world) {
+    // 检查条件
+    if (entity.dead) return -0.2;
+    const traumaStress = Math.max(
+      0,
+      (entity.traumaExposure || 0) -
+      (CONFIG.PRESSURE.REPRODUCTION_STRESS_THRESHOLD || 0)
+    );
+    const stressFactor = traumaStress > 0
+      ? 1 + Math.min(1.8, traumaStress / 90)
+      : 1;
+    const cooldown = Math.max(
+      20,
+      Math.round(
+        (entity.genes.reproductionCost || 25) *
+        1.5 *
+        (1 + (stressFactor - 1) * (CONFIG.PRESSURE.REPRODUCTION_STRESS_COOLDOWN || 1))
+      )
+    );
+    if (entity.age - entity.lastReproductionAge < cooldown) return -0.05;
+    if (entity.energy < (entity.genes.reproductionThreshold || 60)) return -0.2;
+    if (entities.length >= CONFIG.ENTITY.MAX_COUNT) return -0.1;
+
+    // 加入队列
+    this.reproductionQueue.push({ entity });
+    entity.energy -=
+      (entity.genes.reproductionCost || 25) *
+      (1 + (stressFactor - 1) * (CONFIG.PRESSURE.REPRODUCTION_STRESS_COST || 0));
+    entity.lastReproductionAge = entity.age;
+    entity.children = (entity.children || 0) + 1;
+    entity.traumaExposure = Math.max(0, (entity.traumaExposure || 0) * 0.82);
+    return CONFIG.REWARDS.REPRODUCE;
+  }
+
+  createChild(parent, entities, world) {
+    // 在父代周围找空位（3x3优先，5x5备用）
+    const positions = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        positions.push({ x: parent.x + dx, y: parent.y + dy, dist: 1 });
+      }
+    }
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
+        positions.push({ x: parent.x + dx, y: parent.y + dy, dist: 2 });
+      }
+    }
+
+    // 打乱位置顺序
+    for (let i = positions.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [positions[i], positions[j]] = [positions[j], positions[i]];
+    }
+
+    const occupied = new Set(
+      entities.filter(e => !e.dead).map(e =>
+        `${Utils.wrap(e.x, CONFIG.WORLD.WIDTH)},${Utils.wrap(e.y, CONFIG.WORLD.HEIGHT)}`
+      )
+    );
+
+    for (const pos of positions) {
+      const wx = Utils.wrap(pos.x, CONFIG.WORLD.WIDTH);
+      const wy = Utils.wrap(pos.y, CONFIG.WORLD.HEIGHT);
+      const key = `${wx},${wy}`;
+
+      if (!occupied.has(key)) {
+        const cell = world.getCell(wx, wy);
+        if (cell && cell.type !== 'obstacle') {
+          // 创建后代基因（从父代变异）
+          const childGenes = Genes.createFromParent(parent.genes);
+
+          // 创建后代实体
+          const child = new Entity(wx, wy, childGenes, parent.generation + 1);
+          child.energy = Math.min(
+            CONFIG.ENTITY.ENERGY_MAX,
+            Math.max(5, parent.genes.reproductionCost || CONFIG.ENTITY.INITIAL_ENERGY * 0.5)
+          );
+
+          // 遗传大脑
+          if (parent.brain && parent.brain.clone) {
+            child.brain = parent.brain.clone();
+            child.brain.mutate(child.genes.mutationRate || 0.05, 0.1);
+          }
+
+          // 遗传记忆系统的基础（可选）
+          if (child.memory && parent.memory) {
+            // 后代不直接继承记忆，但可以从父母学习倾向中受益
+            child.memory.foodLocations = parent.memory.foodLocations.slice(0, 2).map(f => ({
+              ...f,
+              x: Utils.wrap(f.x + Utils.randomInt(-3, 3), CONFIG.WORLD.WIDTH),
+              y: Utils.wrap(f.y + Utils.randomInt(-3, 3), CONFIG.WORLD.HEIGHT),
+            }));
+          }
+
+          return child;
+        }
+      }
+    }
+
+    return null; // 没有空位
+  }
+
+  getStats() {
+    return {
+      totalBirths: this.totalBirths,
+      totalDeaths: this.totalDeaths,
+      maxGeneration: this.maxGeneration,
+      averageGeneration: this.averageGeneration.toFixed(1),
+    };
+  }
+}
+
+</script>
+  <script>
+// ===== species.js =====
+// ===== 物种系统 =====
+class Species {
+  static NAMES = [
+    '\u5149\u70b9\u65cf', '\u6e38\u7075\u79cd', '\u805a\u751f\u4f53', '\u6df1\u6f5c\u8005', '\u661f\u5c18\u7c7b',
+    '\u7f16\u7ec7\u8005', '\u56de\u54cd\u79cd', '\u8424\u86fe\u7fa4', '\u6676\u7c07\u4f53', '\u96fe\u9690\u8005',
+    '\u6d41\u5149\u7c7b', '\u5f71\u821e\u8005', '\u8109\u52a8\u7fa4', '\u9759\u9ed8\u8005', '\u71b5\u51cf\u4f53',
+    '\u87ba\u65cb\u65cf', '\u6d6e\u6e38\u79cd', '\u951a\u5b9a\u8005', '\u77ac\u73b0\u4f53', '\u5b88\u671b\u7fa4',
+    '\u884d\u5316\u79cd', '\u5171\u9e23\u4f53', '\u5fae\u7c92\u65cf', '\u8dc3\u8fc1\u8005', '\u51dd\u601d\u7fa4',
+    '\u539f\u521d\u4f53', '\u5206\u5316\u79cd', '\u878d\u5408\u7fa4', '\u89c9\u9192\u8005', '\u5b88\u671b\u4f53',
+    '\u661f\u4e91\u65cf', '\u6ce2\u7eb9\u79cd', '\u51dd\u805a\u4f53', '\u79bb\u6563\u7fa4', '\u5faa\u73af\u8005',
+    '\u5149\u5408\u79cd', '\u88c2\u89e3\u4f53', '\u91cd\u7ec4\u7fa4', '\u50ac\u5316\u8005', '\u5e73\u8861\u4f53',
+    '\u7a81\u53d8\u7fa4', '\u7a33\u5b9a\u79cd', '\u75be\u884c\u8005', '\u7f13\u8fdb\u4f53', '\u96c6\u7fa4\u667a',
+    '\u5b64\u72fc\u65cf', '\u793e\u4ea4\u7f51\u7edc', '\u4f20\u627f\u79cd', '\u5148\u9a71\u4f53', '\u7ec8\u6781\u8005'
+  ];
+
+  constructor(id, representativeGenes) {
+    this.id = id;
+    this.name = Species.NAMES[id % Species.NAMES.length] + (id >= Species.NAMES.length ? `-${Math.floor(id / Species.NAMES.length) + 1}` : '');
+    this.color = `hsl(${(id * 137.5) % 360}, 70%, 60%)`; // 金色角度分布
+    this.createdAt = typeof tick !== 'undefined' ? tick : 0;
+    this.representativeGenes = { ...representativeGenes };
+    this.memberIds = new Set();
+    this.totalEver = 0;
+    this.extinctionTick = null;
+    this.parentSpeciesId = null;
+    this.childrenSpeciesIds = [];
+  }
+
+  updateStats(entities) {
+    const members = entities.filter(e => this.memberIds.has(e.id));
+    this.memberCount = members.length;
+    if (members.length > 0) {
+      // 更新代表基因为成员平均
+      const geneKeys = Object.keys(this.representativeGenes);
+      for (const key of geneKeys) {
+        const avg = members.reduce((s, e) => s + (e.genes[key] || 0), 0) / members.length;
+        this.representativeGenes[key] = avg;
+      }
+    }
+  }
+
+  isExtinct() {
+    return this.extinctionTick !== null;
+  }
+
+  getGeneticDiversity(entities) {
+    const members = entities.filter(e => this.memberIds.has(e.id));
+    if (members.length < 2) return 0;
+    let totalDist = 0;
+    let count = 0;
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        totalDist += 1 - Genes.calculateSimilarity(members[i].genes, members[j].genes);
+        count++;
+      }
+    }
+    return count > 0 ? totalDist / count : 0;
+  }
+}
+
+class SpeciesManager {
+  constructor() {
+    this.species = new Map();
+    this.entityToSpecies = new Map();
+    this.nextSpeciesId = 0;
+  }
+
+  classifyEntity(entity) {
+    // 与现有物种比较
+    let bestMatch = null;
+    let bestSimilarity = -1;
+
+    for (const [id, species] of this.species) {
+      if (species.isExtinct()) continue;
+      const sim = Genes.calculateSimilarity(entity.genes, species.representativeGenes);
+      if (sim > bestSimilarity) {
+        bestSimilarity = sim;
+        bestMatch = species;
+      }
+    }
+
+    if (bestMatch && bestSimilarity >= CONFIG.SPECIES.SIMILARITY_THRESHOLD) {
+      bestMatch.memberIds.add(entity.id);
+      bestMatch.totalEver++;
+      this.entityToSpecies.set(entity.id, bestMatch.id);
+      entity.species = bestMatch.id;
+    } else {
+      // 创建新物种
+      const newSpecies = new Species(this.nextSpeciesId++, entity.genes);
+      if (bestMatch) {
+        newSpecies.parentSpeciesId = bestMatch.id;
+        bestMatch.childrenSpeciesIds.push(newSpecies.id);
+      }
+      newSpecies.memberIds.add(entity.id);
+      newSpecies.totalEver++;
+      this.species.set(newSpecies.id, newSpecies);
+      this.entityToSpecies.set(entity.id, newSpecies.id);
+      entity.species = newSpecies.id;
+    }
+  }
+
+  reclassifyAll(entities) {
+    // 清除旧映射
+    for (const species of this.species.values()) {
+      species.memberIds.clear();
+    }
+    this.entityToSpecies.clear();
+
+    // 重新分类所有实体
+    for (const entity of entities) {
+      if (!entity.dead) {
+        // 找到最佳匹配的现存物种
+        let bestMatch = null;
+        let bestSimilarity = -1;
+
+        for (const [id, species] of this.species) {
+          if (species.isExtinct()) continue;
+          const sim = Genes.calculateSimilarity(entity.genes, species.representativeGenes);
+          if (sim > bestSimilarity) {
+            bestSimilarity = sim;
+            bestMatch = species;
+          }
+        }
+
+        if (bestMatch && bestSimilarity >= CONFIG.SPECIES.SIMILARITY_THRESHOLD) {
+          bestMatch.memberIds.add(entity.id);
+          this.entityToSpecies.set(entity.id, bestMatch.id);
+          entity.species = bestMatch.id;
+        } else {
+          // 创建新物种
+          const newSpecies = new Species(this.nextSpeciesId++, entity.genes);
+          if (bestMatch) {
+            newSpecies.parentSpeciesId = bestMatch.id;
+            bestMatch.childrenSpeciesIds.push(newSpecies.id);
+          }
+          newSpecies.memberIds.add(entity.id);
+          newSpecies.totalEver++;
+          this.species.set(newSpecies.id, newSpecies);
+          this.entityToSpecies.set(entity.id, newSpecies.id);
+          entity.species = newSpecies.id;
+        }
+      }
+    }
+
+    // 标记灭绝物种
+    for (const species of this.species.values()) {
+      species.updateStats(entities);
+      if (species.memberIds.size === 0 && !species.isExtinct()) {
+        species.extinctionTick = typeof tick !== 'undefined' ? tick : 0;
+      }
+    }
+  }
+
+  mergeSimilarSpecies() {
+    // 合并代表基因过于接近的物种
+    const speciesList = [...this.species.values()].filter(s => !s.isExtinct());
+    const merged = new Set();
+
+    for (let i = 0; i < speciesList.length; i++) {
+      if (merged.has(speciesList[i].id)) continue;
+      for (let j = i + 1; j < speciesList.length; j++) {
+        if (merged.has(speciesList[j].id)) continue;
+        const sim = Genes.calculateSimilarity(speciesList[i].representativeGenes, speciesList[j].representativeGenes);
+        const mergeThreshold =
+          CONFIG.SPECIES.MERGE_THRESHOLD || CONFIG.SPECIES.SIMILARITY_THRESHOLD;
+        if (sim >= mergeThreshold) {
+          // 合并 j 到 i
+          for (const mid of speciesList[j].memberIds) {
+            speciesList[i].memberIds.add(mid);
+            this.entityToSpecies.set(mid, speciesList[i].id);
+            // 更新实体上的物种标记
+            const entity = entities.find(e => e.id === mid);
+            if (entity) entity.species = speciesList[i].id;
+          }
+          speciesList[j].extinctionTick = typeof tick !== 'undefined' ? tick : 0;
+          merged.add(speciesList[j].id);
+        }
+      }
+    }
+  }
+
+  onEntityDeath(entity) {
+    const sid = this.entityToSpecies.get(entity.id);
+    if (sid !== undefined) {
+      const species = this.species.get(sid);
+      if (species) {
+        species.memberIds.delete(entity.id);
+      }
+    }
+  }
+
+  getSpeciesCount() {
+    return this.species.size;
+  }
+
+  getLivingSpeciesCount(entities) {
+    return [...this.species.values()].filter(s => {
+      const members = entities.filter(e => s.memberIds.has(e.id) && !e.dead);
+      return members.length > 0;
+    }).length;
+  }
+
+  getSpeciesStats() {
+    const stats = [];
+    for (const [id, species] of this.species) {
+      const members = [...species.memberIds].map(mid => entities.find(e => e.id === mid)).filter(e => e && !e.dead);
+      if (members.length > 0) {
+        stats.push({
+          name: species.name,
+          count: members.length,
+          color: species.color,
+          avgWisdom: members.reduce((s, e) => s + ((e.totalReward || 0) / Math.max(1, e.age || 1) * 100), 0) / members.length,
+        });
+      }
+    }
+    return stats;
+  }
+
+  getDominantSpecies(entities) {
+    let maxCount = 0;
+    let dominant = null;
+    for (const species of this.species.values()) {
+      const count = entities.filter(e => species.memberIds.has(e.id) && !e.dead).length;
+      if (count > maxCount) {
+        maxCount = count;
+        dominant = species;
+      }
+    }
+    return dominant;
+  }
+}
+
+// 全局物种管理器实例
+let speciesManager;
+
+</script>
+
+  <!-- 环境与生态 -->
+  <script>
+// ===== adaptive-pressure.js =====
+// ===== 韧性压力：河流、泛滥、淤积、旱季 =====
+class AdaptivePressure {
+  constructor() {
+    this.enabled = CONFIG.PRESSURE.ENABLED;
+    this.phase = null;
+    this.phaseStartedAt = 0;
+    this.pressureCells = new Map();
+    this.history = [];
+    this.lastFoodBurstTick = -Infinity;
+    this.lastFloodRefreshTick = -Infinity;
+    this.lastRenderDriftBucket = null;
+    this.currentTick = 0;
+  }
+
+  update(world, tick, entities) {
+    if (!this.enabled) return;
+    this.currentTick = tick;
+
+    const phase = this.getPhase(tick);
+    const driftBucket = Math.floor(tick / CONFIG.PRESSURE.RIVER_RENDER_REFRESH);
+    if (this.lastRenderDriftBucket !== driftBucket) {
+      this.lastRenderDriftBucket = driftBucket;
+      if (typeof renderer !== 'undefined' && renderer.invalidateCache) {
+        renderer.invalidateCache();
+      }
+    }
+
+    if (!this.phase || this.phase.name !== phase.name) {
+      this.clearPressureCells(world);
+      this.phase = phase;
+      this.phaseStartedAt = tick;
+      this.lastFloodRefreshTick = -Infinity;
+      if (phase.name === 'flood') {
+        this.applyFloodCells(world, tick);
+      }
+      this.history.push({ tick, phase: phase.name });
+      if (this.history.length > 100) this.history.shift();
+      if (typeof renderer !== 'undefined' && renderer.invalidateCache) {
+        renderer.invalidateCache();
+      }
+    } else {
+      this.phase = phase;
+    }
+
+    if (
+      phase.name === 'flood' &&
+      tick - this.lastFloodRefreshTick >= CONFIG.PRESSURE.FLOOD_REFRESH_INTERVAL
+    ) {
+      this.clearPressureCells(world);
+      this.applyFloodCells(world, tick);
+      this.lastFloodRefreshTick = tick;
+    }
+
+    if (tick - this.lastFoodBurstTick >= phase.foodInterval) {
+      this.spawnRiverFood(world, phase, tick);
+      this.lastFoodBurstTick = tick;
+    }
+
+    if (phase.name === 'flood') {
+      this.applyFloodPressure(entities, tick);
+    } else if (phase.name === 'drought') {
+      this.applyDroughtPressure(entities, tick);
+    }
+    this.applySolarPressure(entities, tick);
+    this.applyCrowdingPressure(entities, tick);
+
+    world.pressureState = this.getState(tick);
+  }
+
+  getPhase(tick) {
+    const cycleLength = CONFIG.PRESSURE.CYCLE_LENGTH;
+    const progress = (tick % cycleLength) / cycleLength;
+    if (progress < 0.34) {
+      return {
+        name: 'fertile',
+        label: '河岸丰饶',
+        intensity: Utils.lerp(0.35, 0.75, progress / 0.34),
+        foodInterval: 14,
+      };
+    }
+    if (progress < 0.48) {
+      return {
+        name: 'flood',
+        label: '河流泛滥',
+        intensity: 0.75 + 0.25 * Math.sin((progress - 0.34) / 0.14 * Math.PI),
+        foodInterval: 36,
+      };
+    }
+    if (progress < 0.72) {
+      return {
+        name: 'silt',
+        label: '淤积复苏',
+        intensity: Utils.lerp(0.8, 0.45, (progress - 0.48) / 0.24),
+        foodInterval: 10,
+      };
+    }
+    return {
+      name: 'drought',
+      label: '旱季收缩',
+      intensity: 0.35 + 0.35 * Math.sin((progress - 0.72) / 0.28 * Math.PI),
+      foodInterval: 28,
+    };
+  }
+
+  getRiverDrift(tick = 0) {
+    const rate = CONFIG.PRESSURE.RIVER_DRIFT_RATE;
+    const amp = CONFIG.PRESSURE.RIVER_DRIFT_AMPLITUDE;
+    return {
+      offset:
+        Math.sin(tick * rate) * amp * 0.7 +
+        Math.sin(tick * rate * 0.37 + 2.1) * amp * 0.3,
+      phase:
+        Math.sin(tick * rate * 0.23 + 1.3) * 1.6 +
+        Math.sin(tick * rate * 0.11) * 0.9,
+    };
+  }
+
+  riverYAt(x, tick = this.currentTick || 0) {
+    const h = CONFIG.WORLD.HEIGHT;
+    const amp = CONFIG.PRESSURE.RIVER_AMPLITUDE;
+    const drift = this.getRiverDrift(tick);
+    return Math.round(
+      h / 2 +
+      drift.offset +
+      Math.sin(x / 18 + drift.phase) * amp * 0.65 +
+      Math.sin(x / 41 + 1.7 - drift.phase * 0.6) * amp * 0.35
+    );
+  }
+
+  distanceToRiver(x, y, tick = 0) {
+    const rx = Utils.wrap(Math.round(x), CONFIG.WORLD.WIDTH);
+    const riverY = this.riverYAt(rx, tick);
+    const dy = Math.abs(Utils.wrap(Math.round(y), CONFIG.WORLD.HEIGHT) - riverY);
+    return Math.min(dy, CONFIG.WORLD.HEIGHT - dy);
+  }
+
+  clearPressureCells(world) {
+    for (const [key, original] of this.pressureCells) {
+      const [x, y] = key.split(',').map(Number);
+      const current = world.getCell(x, y);
+      if (current && current.source === 'pressure') {
+        world.setCell(x, y, original);
+      }
+    }
+    this.pressureCells.clear();
+  }
+
+  applyFloodCells(world, tick) {
+    const coreWidth = CONFIG.PRESSURE.FLOOD_CORE_WIDTH;
+    const bankWidth = CONFIG.PRESSURE.FLOOD_BANK_WIDTH;
+    for (let x = 0; x < CONFIG.WORLD.WIDTH; x++) {
+      const riverY = this.riverYAt(x, tick);
+      for (let dy = -bankWidth; dy <= bankWidth; dy++) {
+        const y = Utils.wrap(riverY + dy, CONFIG.WORLD.HEIGHT);
+        const cell = world.getCell(x, y);
+        if (!cell || cell.type === 'obstacle') continue;
+        const distance = Math.abs(dy);
+        if (distance <= coreWidth || Math.random() < 0.45) {
+          const key = `${x},${y}`;
+          if (!this.pressureCells.has(key)) {
+            this.pressureCells.set(key, { ...cell });
+          }
+          if (
+            (cell.type === 'food' || cell.type === 'food_high') &&
+            Math.random() < CONFIG.PRESSURE.FLOOD_FOOD_EROSION_CHANCE
+          ) {
+            this.pressureCells.set(key, { type: 'empty' });
+          }
+          world.setCell(x, y, {
+            type: 'danger',
+            source: 'pressure',
+            pressure: 'flood',
+            intensity: 1 - Math.min(1, distance / Math.max(1, bankWidth)),
+          });
+        }
+      }
+    }
+  }
+
+  spawnRiverFood(world, phase, tick) {
+    const amount = Math.max(
+      1,
+      Math.round(CONFIG.PRESSURE.FOOD_PER_BURST * phase.intensity)
+    );
+    const bankWidth = phase.name === 'drought'
+      ? Math.max(3, Math.floor(CONFIG.PRESSURE.FERTILE_BANK_WIDTH * 0.5))
+      : CONFIG.PRESSURE.FERTILE_BANK_WIDTH;
+
+    for (let i = 0; i < amount; i++) {
+      const x = Utils.randomInt(0, CONFIG.WORLD.WIDTH - 1);
+      const riverY = this.riverYAt(x, tick);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const offset = side * Utils.randomInt(2, bankWidth);
+      const y = Utils.wrap(riverY + offset, CONFIG.WORLD.HEIGHT);
+      const highChance = phase.name === 'silt' ? 0.24 : 0.07;
+      world.spawnFoodAt(x, y, Math.random() < highChance ? 'food_high' : 'food');
+    }
+  }
+
+  applyFloodPressure(entities, tick) {
+    const bankWidth = CONFIG.PRESSURE.FLOOD_BANK_WIDTH;
+    const drain = CONFIG.PRESSURE.FLOOD_ENERGY_DRAIN * this.phase.intensity;
+    for (const entity of entities) {
+      if (entity.dead) continue;
+      const distance = this.distanceToRiver(entity.x, entity.y, tick);
+      if (distance > bankWidth) continue;
+      const exposure = 1 - distance / Math.max(1, bankWidth);
+      entity.energy -= drain * exposure;
+      entity.pendingPressureReward = (entity.pendingPressureReward || 0) - 0.08 * exposure;
+      entity.traumaExposure = (entity.traumaExposure || 0) + exposure;
+      if (entity.memory && exposure > 0.5) {
+        entity.memory.rememberDanger(entity.x, entity.y, tick);
+      }
+      if (entity.energy <= 0) {
+        entity.energy = 0;
+        entity.dead = true;
+      }
+    }
+  }
+
+  applyDroughtPressure(entities, tick = 0) {
+    const safeWidth = CONFIG.PRESSURE.FERTILE_BANK_WIDTH + 5;
+    const drain = CONFIG.PRESSURE.DROUGHT_ENERGY_DRAIN * this.phase.intensity;
+    for (const entity of entities) {
+      if (entity.dead) continue;
+      const distance = this.distanceToRiver(entity.x, entity.y, tick);
+      if (distance > safeWidth) {
+        const exposure = Math.min(2, distance / safeWidth);
+        entity.energy -= drain * exposure;
+        entity.pendingPressureReward = (entity.pendingPressureReward || 0) - 0.03 * exposure;
+        entity.traumaExposure = (entity.traumaExposure || 0) + exposure * 0.35;
+        if (entity.memory && exposure > 1.1) {
+          entity.memory.rememberDanger(entity.x, entity.y, tick);
+        }
+      }
+      if (entity.energy <= 0) {
+        entity.energy = 0;
+        entity.dead = true;
+      }
+    }
+  }
+
+  getSolarState(tick) {
+    const length = CONFIG.PRESSURE.SOLAR_CYCLE_LENGTH;
+    const phase = (tick % length) / length;
+    const wave = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2 - Math.PI / 2);
+    const storm = 0.5 + 0.5 * Math.sin(tick * 0.011 + Math.sin(tick * 0.0017) * 2);
+    const intensity = Utils.clamp(wave * 0.82 + storm * 0.18, 0, 1);
+    let label = '温和日照';
+    if (intensity > 0.82) label = '烈日灼烧';
+    else if (intensity > 0.62) label = '强日晒';
+    else if (intensity < 0.18) label = '长夜低温';
+    return { phase, intensity, label };
+  }
+
+  applySolarPressure(entities, tick) {
+    const solar = this.getSolarState(tick);
+    const safeIntensity = CONFIG.PRESSURE.SOLAR_SAFE_INTENSITY;
+    if (solar.intensity <= safeIntensity) return;
+
+    const excess = (solar.intensity - safeIntensity) / Math.max(0.01, 1 - safeIntensity);
+    const riverSafeWidth = CONFIG.PRESSURE.FERTILE_BANK_WIDTH + 6;
+    const drain = CONFIG.PRESSURE.SOLAR_HEAT_DRAIN * excess;
+    for (const entity of entities) {
+      if (entity.dead) continue;
+      const distance = this.distanceToRiver(entity.x, entity.y, tick);
+      const exposure = Utils.clamp((distance - riverSafeWidth) / riverSafeWidth, 0, 2);
+      if (exposure <= 0) continue;
+      entity.energy -= drain * exposure * (entity.genes.metabolism || 1);
+      entity.pendingPressureReward = (entity.pendingPressureReward || 0) - 0.025 * exposure;
+      entity.traumaExposure = (entity.traumaExposure || 0) + exposure * 0.18;
+      if (entity.energy <= 0) {
+        entity.energy = 0;
+        entity.dead = true;
+      }
+    }
+  }
+
+  applyCrowdingPressure(entities) {
+    const ratio = entities.length / CONFIG.ENTITY.MAX_COUNT;
+    if (ratio < CONFIG.PRESSURE.CROWDING_START_RATIO) return;
+
+    const bucketSize = CONFIG.PRESSURE.CROWDING_BUCKET_SIZE;
+    const counts = new Map();
+    for (const entity of entities) {
+      if (entity.dead) continue;
+      const bx = Math.floor(Utils.wrap(entity.x, CONFIG.WORLD.WIDTH) / bucketSize);
+      const by = Math.floor(Utils.wrap(entity.y, CONFIG.WORLD.HEIGHT) / bucketSize);
+      const key = `${bx},${by}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+
+    const globalPressure =
+      (ratio - CONFIG.PRESSURE.CROWDING_START_RATIO) /
+      Math.max(0.01, 1 - CONFIG.PRESSURE.CROWDING_START_RATIO);
+    for (const entity of entities) {
+      if (entity.dead) continue;
+      const bx = Math.floor(Utils.wrap(entity.x, CONFIG.WORLD.WIDTH) / bucketSize);
+      const by = Math.floor(Utils.wrap(entity.y, CONFIG.WORLD.HEIGHT) / bucketSize);
+      const localCount = counts.get(`${bx},${by}`) || 0;
+      if (localCount < 3 && globalPressure < 0.5) continue;
+      const localPressure = Math.max(0, (localCount - 2) / 6);
+      const exposure = Utils.clamp(globalPressure * 0.65 + localPressure * 0.35, 0, 1.8);
+      entity.energy -= CONFIG.PRESSURE.CROWDING_DRAIN * exposure;
+      entity.pendingPressureReward = (entity.pendingPressureReward || 0) - 0.015 * exposure;
+      entity.traumaExposure = (entity.traumaExposure || 0) + exposure * 0.08;
+      if (entity.energy <= 0) {
+        entity.energy = 0;
+        entity.dead = true;
+      }
+    }
+  }
+
+  getState(tick) {
+    const phase = this.phase || this.getPhase(tick);
+    const solar = this.getSolarState(tick);
+    const drift = this.getRiverDrift(tick);
+    return {
+      phase: phase.name,
+      label: phase.label,
+      intensity: phase.intensity,
+      startedAt: this.phaseStartedAt,
+      age: tick - this.phaseStartedAt,
+      solar,
+      river: {
+        offset: +drift.offset.toFixed(2),
+        phase: +drift.phase.toFixed(2),
+      },
+    };
+  }
+}
+
+</script>
+  <script>
+// ===== environment.js =====
+// ===== 环境系统 =====
+class Environment {
+  constructor() {
+    this.events = [];
+    this.eventHistory = [];
+    this.seasonNames = ['\u6625', '\u590f', '\u79cb', '\u51ac'];
+  }
+
+  update(world, tick, entities) {
+    // 检查随机事件
+    if (Math.random() < (CONFIG.ENVIRONMENT.DISASTER_CHANCE || 0.001)) {
+      this.triggerDisaster(entities, world);
+    }
+    if (Math.random() < (CONFIG.ENVIRONMENT.ABUNDANCE_CHANCE || 0.002)) {
+      this.triggerAbundance(world);
+    }
+    if (Math.random() < (CONFIG.ENVIRONMENT.PLAGUE_CHANCE || 0.0005)) {
+      this.triggerPlague(entities);
+    }
+
+    // 更新活跃事件
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      const event = this.events[i];
+      event.duration--;
+      if (event.type === 'plague') {
+        // 瘟疫传播：附近实体能量流失
+        for (const e of entities) {
+          if (!e.dead) {
+            const dx = Math.abs(e.x - event.x);
+            const dy = Math.abs(e.y - event.y);
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < event.radius) {
+              e.energy -= 0.5 * (1 - dist / event.radius);
+              if (e.energy <= 0) {
+                e.energy = 0;
+                e.dead = true;
+              }
+            }
+          }
+        }
+      }
+      if (event.duration <= 0) {
+        // 清理临时危险区（如果是灾难产生的）
+        if (event.type === 'disaster') {
+          for (let dy = -10; dy <= 10; dy++) {
+            for (let dx = -10; dx <= 10; dx++) {
+              if (dx * dx + dy * dy <= 100) {
+                const cx = event.x + dx;
+                const cy = event.y + dy;
+                if (cx >= 0 && cx < CONFIG.WORLD.WIDTH && cy >= 0 && cy < CONFIG.WORLD.HEIGHT) {
+                  const cell = world.getCell(cx, cy);
+                  if (cell && cell.type === 'danger') {
+                    world.setCell(cx, cy, { type: 'empty' });
+                  }
+                }
+              }
+            }
+          }
+          // 标记 renderer 缓存失效
+          if (typeof renderer !== 'undefined' && renderer.invalidateCache) {
+            renderer.invalidateCache();
+          }
+        }
+        this.events.splice(i, 1);
+      }
+    }
+  }
+
+  getSeasonPhase(tick) {
+    return (tick % CONFIG.ENVIRONMENT.SEASON_LENGTH) / CONFIG.ENVIRONMENT.SEASON_LENGTH;
+  }
+
+  getFoodMultiplier(tick) {
+    const phase = this.getSeasonPhase(tick);
+    // 正弦波：春(上升)、夏(高峰)、秋(下降)、冬(低谷)
+    return 0.5 + 1.5 * (0.5 + 0.5 * Math.sin(phase * Math.PI * 2));
+  }
+
+  getCurrentSeason(tick) {
+    const phase = this.getSeasonPhase(tick);
+    return this.seasonNames[Math.floor(phase * 4) % 4];
+  }
+
+  triggerDisaster(entities, world) {
+    // 清除一定比例的生命
+    const victims = entities.filter(e => !e.dead);
+    const killRatio = CONFIG.ENVIRONMENT.DISASTER_KILL_RATIO || 0.3;
+    const numVictims = Math.floor(victims.length * killRatio);
+    const shuffled = victims.sort(() => Math.random() - 0.5);
+    for (let i = 0; i < numVictims && i < shuffled.length; i++) {
+      shuffled[i].dead = true;
+      shuffled[i].energy = 0;
+    }
+
+    // 创建临时危险区
+    const cx = Utils.randomInt(20, CONFIG.WORLD.WIDTH - 20);
+    const cy = Utils.randomInt(20, CONFIG.WORLD.HEIGHT - 20);
+    for (let dy = -10; dy <= 10; dy++) {
+      for (let dx = -10; dx <= 10; dx++) {
+        if (dx * dx + dy * dy <= 100) {
+          const wx = cx + dx;
+          const wy = cy + dy;
+          if (wx >= 0 && wx < CONFIG.WORLD.WIDTH && wy >= 0 && wy < CONFIG.WORLD.HEIGHT) {
+            world.setCell(wx, wy, { type: 'danger' });
+          }
+        }
+      }
+    }
+
+    // 标记 renderer 缓存失效
+    if (typeof renderer !== 'undefined' && renderer.invalidateCache) {
+      renderer.invalidateCache();
+    }
+
+    this.events.push({ type: 'disaster', x: cx, y: cy, radius: 10, duration: 100, tick });
+    this.eventHistory.push({ type: 'disaster', tick });
+
+    // 通知 UI
+    if (typeof uiController !== 'undefined' && uiController.showNotification) {
+      uiController.showNotification('\u707e\u96be\u964d\u4e34\uff01' + numVictims + '\u4e2a\u751f\u547d\u6d88\u4ea1');
+    }
+  }
+
+  triggerAbundance(world) {
+    // 大量食物
+    const numFood = Utils.randomInt(80, 200);
+    let spawned = 0;
+    for (let i = 0; i < numFood; i++) {
+      const x = Utils.randomInt(0, CONFIG.WORLD.WIDTH - 1);
+      const y = Utils.randomInt(0, CONFIG.WORLD.HEIGHT - 1);
+      const cell = world.getCell(x, y);
+      if (cell && cell.type === 'empty') {
+        world.spawnFoodAt(x, y, Math.random() < 0.1 ? 'food_high' : 'food');
+        spawned++;
+      }
+    }
+
+    this.events.push({ type: 'abundance', duration: 200, tick });
+    this.eventHistory.push({ type: 'abundance', tick });
+
+    // 通知 UI
+    if (typeof uiController !== 'undefined' && uiController.showNotification) {
+      uiController.showNotification('\u4e30\u9976\u671f\u6765\u4e34\uff01+' + spawned + '\u98df\u7269', 'rgba(46, 204, 113, 0.9)');
+    }
+  }
+
+  triggerPlague(entities) {
+    // 随机源头
+    const liveEntities = entities.filter(e => !e.dead);
+    if (liveEntities.length === 0) return;
+    const source = liveEntities[Math.floor(Math.random() * liveEntities.length)];
+    this.events.push({
+      type: 'plague',
+      x: source.x,
+      y: source.y,
+      radius: 8,
+      duration: 300,
+      tick
+    });
+    this.eventHistory.push({ type: 'plague', tick });
+
+    // 通知 UI
+    if (typeof uiController !== 'undefined' && uiController.showNotification) {
+      uiController.showNotification('\u761f\u75ab\u7206\u53d1\uff01', 'rgba(155, 89, 182, 0.9)');
+    }
+  }
+
+  getActiveEvents() {
+    return this.events;
+  }
+
+  getEnvironmentStatus(tick) {
+    return {
+      season: this.getCurrentSeason(tick),
+      seasonMultiplier: this.getFoodMultiplier(tick).toFixed(2),
+      activeEvents: this.events.map(e => e.type),
+    };
+  }
+}
+
+</script>
+  <script>
+// ===== ecology.js =====
+// ===== 生态位系统 =====
+class Ecology {
+  constructor() {
+    this.nicheHistory = [];
+  }
+
+  calculateNiches(entities) {
+    const niches = new Map();
+    for (const e of entities) {
+      const niche = this.classifyNiche(e);
+      niches.set(niche, (niches.get(niche) || 0) + 1);
+    }
+    return niches;
+  }
+
+  classifyNiche(entity) {
+    const g = entity.genes;
+    const s = g.speed || 1;
+    const a = g.aggression || 0;
+    const c = g.cooperation || 0;
+    const m = g.metabolism || 1;
+    const lr = g.learningRate || 0.01;
+    const curiosity = g.curiosity || 0.5;
+
+    if (a > 0.5 && s > 1.5) return '\u6355\u98df\u8005';
+    if (c > 0.4 && s > 0.5) return '\u534f\u4f5c\u578b';
+    if (curiosity > 0.6 && s > 0.5) return '\u63a2\u7d22\u578b';
+    if (m < 0.5) return '\u8282\u80fd\u578b';
+    if (lr > 0.05) return '\u9002\u5e94\u578b';
+    return '\u901a\u7528\u578b';
+  }
+
+  calculateShannonDiversity(entities) {
+    if (entities.length < 5) return 0;
+    const niches = this.calculateNiches(entities);
+    let shannon = 0;
+    const total = entities.length;
+    for (const count of niches.values()) {
+      const p = count / total;
+      if (p > 0) shannon -= p * Math.log(p);
+    }
+    const maxH = Math.log(Math.max(2, niches.size));
+    return maxH > 0 ? shannon / maxH : 0;
+  }
+
+  calculateSimpsonDiversity(entities) {
+    if (entities.length < 5) return 0;
+    const niches = this.calculateNiches(entities);
+    let simpson = 0;
+    const total = entities.length;
+    for (const count of niches.values()) {
+      const p = count / total;
+      simpson += p * p;
+    }
+    return 1 - simpson;
+  }
+
+  getNicheStats(entities) {
+    if (entities.length === 0) return [];
+    const niches = this.calculateNiches(entities);
+    const stats = [];
+    for (const [niche, count] of niches) {
+      stats.push({
+        niche,
+        count,
+        percentage: (count / entities.length * 100).toFixed(1)
+      });
+    }
+    return stats.sort((a, b) => b.count - a.count);
+  }
+
+  getTrophicLevels(entities) {
+    const levels = [
+      { name: '\u751f\u4ea7\u8005', count: 0 },
+      { name: '\u521d\u7ea7\u6d88\u8d39\u8005', count: 0 },
+      { name: '\u4e2d\u7ea7\u6d88\u8d39\u8005', count: 0 },
+      { name: '\u9ad8\u7ea7\u6d88\u8d39\u8005', count: 0 },
+    ];
+
+    for (const e of entities) {
+      const a = e.genes.aggression || 0;
+      if (a < 0.15) levels[0].count++;
+      else if (a < 0.35) levels[1].count++;
+      else if (a < 0.6) levels[2].count++;
+      else levels[3].count++;
+    }
+
+    return levels;
+  }
+
+  getCompetitionIndex(entities) {
+    // 计算竞争强度：实体密度 x 攻击性平均水平
+    if (entities.length < 2) return 0;
+    const area = CONFIG.WORLD.WIDTH * CONFIG.WORLD.HEIGHT;
+    const density = entities.length / area;
+    const avgAggression = entities.reduce((s, e) => s + (e.genes.aggression || 0), 0) / entities.length;
+    return density * avgAggression * 1000; // 放大以便观察
+  }
+
+  getSymbiosisIndex(entities) {
+    // 计算共生指数：协作行为的频率
+    if (entities.length < 2) return 0;
+    const avgCooperation = entities.reduce((s, e) => s + (e.genes.cooperation || 0), 0) / entities.length;
+    const coopEvents = entities.reduce((s, e) => s + (e.cooperations || 0), 0);
+    return avgCooperation * 50 + coopEvents / Math.max(1, entities.length);
+  }
+
+  updateHistory(entities) {
+    if (typeof tick !== 'undefined' && tick % 50 === 0) {
+      const niches = this.calculateNiches(entities);
+      const snapshot = {};
+      for (const [niche, count] of niches) {
+        snapshot[niche] = count;
+      }
+      this.nicheHistory.push({
+        tick: tick,
+        niches: snapshot,
+        shannon: this.calculateShannonDiversity(entities),
+        simpson: this.calculateSimpsonDiversity(entities),
+      });
+      if (this.nicheHistory.length > 100) {
+        this.nicheHistory.shift();
+      }
+    }
+  }
+}
+
+</script>
+
+  <!-- 智慧系统 -->
+  <script>
+// ===== wisdom.js =====
+// ===== 智慧系统 =====
+class Wisdom {
+  constructor() {
+    this.collectiveWisdomHistory = [];
+    this.individualWisdomHistory = [];
+    this.populationHistory = [];
+    this.cooperationIndexHistory = [];
+    this.speciesDiversityHistory = [];
+    this.currentCW = 0;
+    this.currentStage = CONFIG.WISDOM.STAGES[0]; // 本能期
+    this.tickCounter = 0;
+  }
+
+  update(entities, tick) {
+    this.tickCounter = tick;
+
+    // 计算群体智慧
+    this.currentCW = this.calculateCollectiveWisdom(entities);
+    this.currentStage = this.determineStage(this.currentCW);
+
+    // 每 10 tick 记录历史
+    if (tick % 10 === 0) {
+      this.collectiveWisdomHistory.push(this.currentCW);
+      this.populationHistory.push(entities.length);
+
+      const avgIW = entities.length > 0
+        ? entities.reduce((s, e) => s + this.calculateIndividualWisdom(e), 0) / entities.length
+        : 0;
+      this.individualWisdomHistory.push(avgIW);
+
+      const coopIdx = this.calculateCooperationDensity(entities);
+      this.cooperationIndexHistory.push(coopIdx);
+
+      const diversity = this.calculateNicheDiversity(entities);
+      this.speciesDiversityHistory.push(diversity);
+
+      // 限制历史长度
+      const maxLen = 500;
+      if (this.collectiveWisdomHistory.length > maxLen) this.collectiveWisdomHistory.shift();
+      if (this.populationHistory.length > maxLen) this.populationHistory.shift();
+      if (this.individualWisdomHistory.length > maxLen) this.individualWisdomHistory.shift();
+      if (this.cooperationIndexHistory.length > maxLen) this.cooperationIndexHistory.shift();
+      if (this.speciesDiversityHistory.length > maxLen) this.speciesDiversityHistory.shift();
+    }
+
+    // 每 100 tick 重新分类物种
+    if (tick % 100 === 0 && typeof speciesManager !== 'undefined' && speciesManager) {
+      speciesManager.reclassifyAll(entities);
+      speciesManager.mergeSimilarSpecies();
+    }
+  }
+
+  calculateIndividualWisdom(entity) {
+    const clamp01 = (v) => Utils.clamp(v, 0, 1);
+    const maxAge = entity.genes.lifespan || 500;
+    const entityAge = entity.age || 0;
+    const survivalEff = clamp01(entityAge / (maxAge * 0.5)); // 活到 50% 寿命 = 满分
+
+    // 学习进度：用正向奖励占比衡量，避免把反复受罚误判为智慧
+    let learningEff = 0;
+    if (entity.learningProgress && entity.learningProgress.length > 0) {
+      const avgReward =
+        entity.learningProgress.reduce((s, r) => s + r, 0) /
+        entity.learningProgress.length;
+      learningEff = clamp01((avgReward + 0.2) / 1.2);
+    } else {
+      learningEff = clamp01((entity.totalReward || 0) / Math.max(1, entityAge) * 2 + 0.3);
+    }
+
+    const adaptability = clamp01((entity.foodEaten || 0) / Math.max(1, entityAge) * 5); // 食物获取效率
+
+    const socialAbility = clamp01((entity.cooperations || 0) / Math.max(1, entityAge) * 20);
+
+    // 探索指数
+    let explorationIdx = 0;
+    if (entity.memory) {
+      if (entity.memory.getExplorationScore) {
+        explorationIdx = entity.memory.getExplorationScore();
+      } else if (entity.memory.visitedCells) {
+        explorationIdx = clamp01(entity.memory.visitedCells.size / 500);
+      }
+    }
+    explorationIdx = clamp01(explorationIdx);
+
+    const problemSolving = clamp01((survivalEff + learningEff + adaptability) / 3);
+
+    return (
+      survivalEff * 0.25 +
+      learningEff * 0.20 +
+      adaptability * 0.20 +
+      socialAbility * 0.15 +
+      explorationIdx * 0.10 +
+      problemSolving * 0.10
+    ) * 100;
+  }
+
+  calculateCollectiveWisdom(entities) {
+    if (entities.length === 0) return 0;
+
+    const avgIW = entities.reduce((s, e) => s + this.calculateIndividualWisdom(e), 0) / entities.length;
+
+    const coopDensity = this.calculateCooperationDensity(entities);
+
+    // 知识传递效率（简化：后代存活率）
+    const knowledgeTransfer = entities.length > 0
+      ? entities.filter(e => (e.generation || 0) > 0).length / entities.length
+      : 0;
+
+    // 生态位多样性
+    const nicheDiversity = this.calculateNicheDiversity(entities);
+
+    // 创新率（简化：物种分化程度）
+    let innovationRate = 0;
+    if (typeof speciesManager !== 'undefined' && speciesManager) {
+      const livingSpecies = speciesManager.getLivingSpeciesCount
+        ? speciesManager.getLivingSpeciesCount(entities)
+        : speciesManager.getSpeciesCount();
+      innovationRate = Math.min(1, livingSpecies / 20);
+    }
+
+    return Utils.clamp(
+      avgIW * 0.30 +
+      coopDensity * 25 + // 0-1 -> 0-25
+      knowledgeTransfer * 20 +
+      nicheDiversity * 15 +
+      innovationRate * 10,
+      0,
+      100
+    );
+  }
+
+  calculateCooperationDensity(entities) {
+    if (entities.length < 2) return 0;
+    const cooperators = entities.filter(e => (e.cooperations || 0) > 0);
+    const avgCoop = entities.reduce((s, e) => s + (e.cooperations || 0), 0) / entities.length;
+    return Math.min(1, cooperators.length / entities.length * 0.5 + avgCoop * 0.1);
+  }
+
+  calculateNicheDiversity(entities) {
+    if (entities.length < 5) return 0;
+
+    // 基于关键基因分桶计算 Shannon 多样性
+    const buckets = new Map();
+    for (const e of entities) {
+      // 基于 speed + aggression + cooperation 分生态位
+      const niche = this.classifyNiche(e);
+      buckets.set(niche, (buckets.get(niche) || 0) + 1);
+    }
+
+    let shannon = 0;
+    const total = entities.length;
+    for (const count of buckets.values()) {
+      const p = count / total;
+      shannon -= p * Math.log(p);
+    }
+
+    const maxShannon = Math.log(Math.max(2, buckets.size));
+    return maxShannon > 0 ? Math.min(1, shannon / maxShannon) : 0;
+  }
+
+  classifyNiche(entity) {
+    const g = entity.genes;
+    const s = g.speed || 1;
+    const a = g.aggression || 0;
+    const c = g.cooperation || 0;
+    const curiosity = g.curiosity || 0.5;
+    const metabolism = g.metabolism || 1;
+    const learningRate = g.learningRate || 0.01;
+
+    if (a > 0.5 && s > 1) return '\u6355\u98df\u8005';
+    if (c > 0.4) return '\u534f\u4f5c\u578b';
+    if (curiosity > 0.6) return '\u63a2\u7d22\u578b';
+    if (metabolism < 0.5) return '\u8282\u80fd\u578b';
+    if (learningRate > 0.05) return '\u9002\u5e94\u578b';
+    return '\u901a\u7528\u578b';
+  }
+
+  determineStage(cw) {
+    for (const stage of CONFIG.WISDOM.STAGES) {
+      if (cw >= stage.range[0] && cw < stage.range[1]) {
+        return stage;
+      }
+    }
+    return CONFIG.WISDOM.STAGES[CONFIG.WISDOM.STAGES.length - 1];
+  }
+
+  getHistory() {
+    return this.collectiveWisdomHistory;
+  }
+
+  getStats() {
+    return {
+      cw: this.currentCW,
+      stage: this.currentStage,
+      avgIndividualWisdom: this.individualWisdomHistory.length > 0
+        ? this.individualWisdomHistory[this.individualWisdomHistory.length - 1]
+        : 0,
+    };
+  }
+
+  getSpeciesStats() {
+    if (typeof speciesManager !== 'undefined' && speciesManager) {
+      return speciesManager.getSpeciesStats();
+    }
+    return [];
+  }
+}
+
+</script>
+  <script>
+// ===== telemetry.js =====
+// ===== 演化观测与健康评分 =====
+class Telemetry {
+  constructor() {
+    this.samples = [];
+    this.lastSample = null;
+    this.lastLogTick = -Infinity;
+    this.startedAt = performance.now();
+    this.traumaState = {
+      peakPopulation: 0,
+      peakEnergy: 0,
+      peakSpecies: 0,
+      lastTraumaTick: null,
+      recoveryStartedAt: null,
+      recoveryTicks: 0,
+      maxTraumaScore: 0,
+    };
+  }
+
+  record(context) {
+    const cfg = CONFIG.TELEMETRY;
+    const tick = context.tick;
+    if (tick % cfg.SAMPLE_INTERVAL !== 0) return;
+
+    const sample = this.createSample(context);
+    this.samples.push(sample);
+    if (this.samples.length > cfg.MAX_SAMPLES) this.samples.shift();
+    this.lastSample = sample;
+
+    if (tick - this.lastLogTick >= cfg.LOG_INTERVAL) {
+      console.log('[evolution]', JSON.stringify(sample));
+      this.lastLogTick = tick;
+    }
+  }
+
+  createSample(context) {
+    const { tick, world, entities, evolution, wisdom, tickCostMs, pressure } = context;
+    const population = entities.length;
+    const livingSpecies =
+      typeof speciesManager !== 'undefined' && speciesManager
+        ? speciesManager.getLivingSpeciesCount(entities)
+        : 0;
+
+    let foodCount = 0;
+    let dangerCount = 0;
+    for (let y = 0; y < world.height; y++) {
+      for (let x = 0; x < world.width; x++) {
+        const type = world.grid[y][x].type;
+        if (type === 'food' || type === 'food_high') foodCount++;
+        else if (type === 'danger') dangerCount++;
+      }
+    }
+
+    const avg = (selector) =>
+      population > 0
+        ? entities.reduce((sum, entity) => sum + selector(entity), 0) / population
+        : 0;
+
+    const sample = {
+      tick,
+      population,
+      births: evolution.totalBirths,
+      deaths: evolution.totalDeaths,
+      maxGeneration: evolution.maxGeneration || 0,
+      averageGeneration: +avg(e => e.generation || 0).toFixed(2),
+      livingSpecies,
+      totalSpecies:
+        typeof speciesManager !== 'undefined' && speciesManager
+          ? speciesManager.getSpeciesCount()
+          : 0,
+      averageEnergy: +avg(e => e.energy || 0).toFixed(2),
+      averageAge: +avg(e => e.age || 0).toFixed(1),
+      averageFood: +avg(e => e.foodEaten || 0).toFixed(2),
+      averageChildren: +avg(e => e.children || 0).toFixed(2),
+      averageCooperation: +avg(e => e.cooperations || 0).toFixed(2),
+      averageTraumaExposure: +avg(e => e.traumaExposure || 0).toFixed(2),
+      collectiveWisdom: +(wisdom.currentCW || 0).toFixed(2),
+      foodCount,
+      dangerCount,
+      pressure: pressure ? pressure.getState(tick) : null,
+      tickCostMs: +tickCostMs.toFixed(2),
+    };
+    sample.trauma = this.calculateTrauma(sample);
+    sample.healthScore = this.calculateHealth(sample);
+    sample.healthLabel = this.labelHealth(sample.healthScore);
+    return sample;
+  }
+
+  calculateTrauma(sample) {
+    const state = this.traumaState;
+    state.peakPopulation = Math.max(state.peakPopulation, sample.population);
+    state.peakEnergy = Math.max(state.peakEnergy, sample.averageEnergy);
+    state.peakSpecies = Math.max(state.peakSpecies, sample.livingSpecies);
+
+    const populationCrash = state.peakPopulation > 0
+      ? Utils.clamp((state.peakPopulation - sample.population) / state.peakPopulation, 0, 1)
+      : 0;
+    const energyCrash = state.peakEnergy > 0
+      ? Utils.clamp((state.peakEnergy - sample.averageEnergy) / state.peakEnergy, 0, 1)
+      : 0;
+    const speciesCrash = state.peakSpecies > 0
+      ? Utils.clamp((state.peakSpecies - sample.livingSpecies) / state.peakSpecies, 0, 1)
+      : 0;
+
+    const traumaScore = Math.round((
+      populationCrash * 0.48 +
+      energyCrash * 0.22 +
+      speciesCrash * 0.30
+    ) * 100);
+
+    const inTrauma = traumaScore >= 28 || populationCrash >= 0.35 || speciesCrash >= 0.55;
+    const recovered = traumaScore <= 14 && populationCrash <= 0.18;
+    if (inTrauma) {
+      state.lastTraumaTick = sample.tick;
+      state.recoveryStartedAt = null;
+      state.recoveryTicks = 0;
+    } else if (!recovered && state.lastTraumaTick != null) {
+      if (state.recoveryStartedAt == null) state.recoveryStartedAt = sample.tick;
+      state.recoveryTicks = sample.tick - state.recoveryStartedAt;
+    } else if (recovered) {
+      state.recoveryStartedAt = null;
+      state.recoveryTicks = 0;
+    }
+    state.maxTraumaScore = Math.max(state.maxTraumaScore, traumaScore);
+
+    return {
+      score: traumaScore,
+      maxScore: state.maxTraumaScore,
+      state: inTrauma ? 'trauma' : recovered ? 'recovered' : 'recovering',
+      populationCrashPct: Math.round(populationCrash * 100),
+      energyCrashPct: Math.round(energyCrash * 100),
+      speciesCrashPct: Math.round(speciesCrash * 100),
+      recoveryTicks: state.recoveryTicks,
+      lastTraumaTick: state.lastTraumaTick,
+      peakPopulation: state.peakPopulation,
+      peakSpecies: state.peakSpecies,
+      avgExposure: sample.averageTraumaExposure || 0,
+    };
+  }
+
+  calculateHealth(sample) {
+    const maxPop = CONFIG.ENTITY.MAX_COUNT;
+    const populationRatio = sample.population / maxPop;
+    const populationScore =
+      populationRatio < 0.05
+        ? populationRatio / 0.05
+        : populationRatio > 0.98
+          ? Math.max(0.2, 1 - (populationRatio - 0.98) * 10)
+          : 1;
+    const generationScore = Math.min(1, sample.maxGeneration / 12);
+    const speciesScore = Math.min(1, sample.livingSpecies / 8);
+    const energyScore = Utils.clamp(sample.averageEnergy / 55, 0, 1);
+    const performanceScore = Utils.clamp(1 - sample.tickCostMs / 40, 0, 1);
+    const wisdomScore = Utils.clamp(sample.collectiveWisdom / 60, 0, 1);
+    const traumaPenalty = sample.trauma
+      ? Utils.clamp(sample.trauma.score / 100, 0, 0.45)
+      : 0;
+
+    return Math.round(Math.max(0, (
+      populationScore * 0.20 +
+      generationScore * 0.25 +
+      speciesScore * 0.15 +
+      energyScore * 0.10 +
+      performanceScore * 0.15 +
+      wisdomScore * 0.15
+    ) * (1 - traumaPenalty)) * 100);
+  }
+
+  labelHealth(score) {
+    if (score >= 80) return '强健';
+    if (score >= 60) return '稳定';
+    if (score >= 40) return '脆弱';
+    return '失衡';
+  }
+
+  getLatest() {
+    return this.lastSample;
+  }
+
+  exportData() {
+    return {
+      createdAt: new Date().toISOString(),
+      elapsedMs: Math.round(performance.now() - this.startedAt),
+      config: {
+        world: CONFIG.WORLD,
+        entity: CONFIG.ENTITY,
+        environment: CONFIG.ENVIRONMENT,
+        pressure: CONFIG.PRESSURE,
+      },
+      samples: this.samples,
+    };
+  }
+
+  downloadJSON() {
+    const blob = new Blob([JSON.stringify(this.exportData(), null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `wisdom-evolution-${Date.now()}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+}
+
+</script>
+
+  <!-- 渲染与UI -->
+  <script>
+// ===== renderer.js =====
+// ===== 渲染系统 =====
+class Renderer {
+  constructor() {
+    // 获取或创建 canvas
+    this.canvas = document.getElementById('game-canvas');
+    if (!this.canvas) {
+      this.canvas = document.createElement('canvas');
+      this.canvas.id = 'game-canvas';
+      this.canvas.width = CONFIG.WORLD.WIDTH * CONFIG.WORLD.CELL_SIZE;
+      this.canvas.height = CONFIG.WORLD.HEIGHT * CONFIG.WORLD.CELL_SIZE;
+      this.canvas.style.display = 'block';
+      this.canvas.style.margin = '0 auto';
+      this.canvas.style.background = '#0a0a0a';
+      document.body.appendChild(this.canvas);
+    }
+    this.ctx = this.canvas.getContext('2d');
+    this.cellSize = CONFIG.WORLD.CELL_SIZE;
+    this.width = CONFIG.WORLD.WIDTH;
+    this.height = CONFIG.WORLD.HEIGHT;
+
+    // 离屏 canvas 用于缓存静态环境
+    this.offscreen = document.createElement('canvas');
+    this.offscreen.width = this.width * this.cellSize;
+    this.offscreen.height = this.height * this.cellSize;
+    this.offCtx = this.offscreen.getContext('2d');
+    this.environmentCached = false;
+  }
+
+  render(world, entities, wisdom) {
+    // 1. 清空
+    this.ctx.fillStyle = '#0a0a0a';
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+    // 2. 渲染环境（使用离屏缓存 + 动态食物）
+    this.renderWorld(world);
+
+    // 3. 渲染实体
+    this.renderEntities(entities);
+
+    // 4. 渲染 UI 面板
+    this.renderUI(wisdom, entities, world);
+  }
+
+  renderWorld(world) {
+    // 如果环境未缓存，先绘制到离屏 canvas
+    if (!this.environmentCached) {
+      this.cacheEnvironment(world);
+    }
+    // 将离屏 canvas 绘制到主 canvas
+    this.ctx.drawImage(this.offscreen, 0, 0);
+
+    // 动态食物需要每帧重绘（因为会被吃掉）
+    for (let y = 0; y < world.height; y++) {
+      for (let x = 0; x < world.width; x++) {
+        const cell = world.grid[y][x];
+        const px = x * this.cellSize;
+        const py = y * this.cellSize;
+        if (cell.type === 'food' || cell.type === 'food_high') {
+          if (cell.type === 'food') {
+            this.ctx.fillStyle = '#2d5016';
+            this.ctx.fillRect(px, py, 2, 2);
+          } else {
+            this.ctx.fillStyle = '#f1c40f';
+            this.ctx.fillRect(px - 0.5, py - 0.5, 3, 3);
+          }
+        } else if (cell.type === 'danger') {
+          const alpha = cell.source === 'pressure' ? 0.5 : 0.28;
+          this.ctx.fillStyle = `rgba(192, 57, 43, ${alpha})`;
+          this.ctx.fillRect(px, py, this.cellSize, this.cellSize);
+        }
+      }
+    }
+  }
+
+  cacheEnvironment(world) {
+    // 清空离屏 canvas
+    this.offCtx.fillStyle = '#0a0a0a';
+    this.offCtx.fillRect(0, 0, this.offscreen.width, this.offscreen.height);
+
+    // 能量场：非常淡的蓝色光晕
+    if (world.energyFields) {
+      for (const ef of world.energyFields) {
+        const cx = ef.x * this.cellSize;
+        const cy = ef.y * this.cellSize;
+        const r = ef.radius * this.cellSize;
+        const gradient = this.offCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        gradient.addColorStop(0, 'rgba(52, 152, 219, 0.15)');
+        gradient.addColorStop(1, 'rgba(52, 152, 219, 0)');
+        this.offCtx.fillStyle = gradient;
+        this.offCtx.fillRect(
+          Math.max(0, ef.x - ef.radius) * this.cellSize,
+          Math.max(0, ef.y - ef.radius) * this.cellSize,
+          ef.radius * 2 * this.cellSize,
+          ef.radius * 2 * this.cellSize
+        );
+      }
+    }
+
+    // 危险区：淡红色覆盖
+    if (world.dangerZones) {
+      for (const dz of world.dangerZones) {
+        const cx = dz.x * this.cellSize;
+        const cy = dz.y * this.cellSize;
+        const r = dz.radius * this.cellSize;
+        const gradient = this.offCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        gradient.addColorStop(0, 'rgba(192, 57, 43, 0.2)');
+        gradient.addColorStop(1, 'rgba(192, 57, 43, 0)');
+        this.offCtx.fillStyle = gradient;
+        this.offCtx.fillRect(
+          Math.max(0, dz.x - dz.radius) * this.cellSize,
+          Math.max(0, dz.y - dz.radius) * this.cellSize,
+          dz.radius * 2 * this.cellSize,
+          dz.radius * 2 * this.cellSize
+        );
+      }
+    }
+
+    // 障碍物：灰色方块
+    if (world.obstacles) {
+      for (const obs of world.obstacles) {
+        this.offCtx.fillStyle = '#555555';
+        this.offCtx.fillRect(
+          obs.x * this.cellSize,
+          obs.y * this.cellSize,
+          obs.w * this.cellSize,
+          obs.h * this.cellSize
+        );
+      }
+    }
+
+    if (typeof adaptivePressure !== 'undefined' && adaptivePressure) {
+      this.offCtx.strokeStyle = 'rgba(52, 152, 219, 0.35)';
+      this.offCtx.lineWidth = Math.max(1, this.cellSize);
+      this.offCtx.beginPath();
+      for (let x = 0; x < this.width; x++) {
+        const y = adaptivePressure.riverYAt(x);
+        const px = x * this.cellSize + this.cellSize / 2;
+        const py = y * this.cellSize + this.cellSize / 2;
+        if (x === 0) this.offCtx.moveTo(px, py);
+        else this.offCtx.lineTo(px, py);
+      }
+      this.offCtx.stroke();
+    }
+
+    this.environmentCached = true;
+  }
+
+  renderEntities(entities) {
+    // 方向偏移表 (8个方向)
+    const dx = [0, 1, 1, 1, 0, -1, -1, -1];
+    const dy = [-1, -1, 0, 1, 1, 1, 0, -1];
+
+    for (const e of entities) {
+      if (e.dead) continue;
+      const px = e.x * this.cellSize;
+      const py = e.y * this.cellSize;
+
+      // 4x4 像素块
+      this.ctx.fillStyle = e.getColor ? e.getColor() : `hsl(${e.genes.hue || 0}, 70%, 60%)`;
+      this.ctx.fillRect(px, py, 4, 4);
+
+      // 朝向指示（1像素高光）
+      const dir = ((e.direction || 0) % 8 + 8) % 8;
+      this.ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      this.ctx.fillRect(px + 1 + dx[dir], py + 1 + dy[dir], 1, 1);
+    }
+  }
+
+  renderUI(wisdom, entities, world) {
+    // 右侧面板（叠加在 canvas 右侧）
+    const panelX = this.width * this.cellSize - 180;
+    const panelW = 180;
+    const panelH = this.height * this.cellSize;
+
+    // 半透明背景
+    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    this.ctx.fillRect(panelX, 0, panelW, panelH);
+
+    // 标题
+    this.ctx.fillStyle = '#fff';
+    this.ctx.font = 'bold 12px monospace';
+    this.ctx.fillText('智慧进化', panelX + 10, 20);
+
+    // 基础统计
+    this.ctx.font = '10px monospace';
+    this.ctx.fillStyle = '#aaa';
+    let y = 40;
+    this.ctx.fillText(`Tick: ${tick}`, panelX + 10, y); y += 15;
+    this.ctx.fillText(`生命: ${entities.length}`, panelX + 10, y); y += 15;
+    this.ctx.fillText(`阶段: ${wisdom.currentStage ? wisdom.currentStage.name : '\u672c\u80fd\u671f'}`, panelX + 10, y); y += 15;
+
+    const cw = (wisdom.currentCW !== undefined ? wisdom.currentCW : 0).toFixed(1);
+    this.ctx.fillText(`智慧: ${cw}`, panelX + 10, y); y += 15;
+
+    // 平均世代
+    const liveEntities = entities.filter(e => !e.dead);
+    const avgGen = liveEntities.length > 0
+      ? (liveEntities.reduce((s, e) => s + (e.generation || 0), 0) / liveEntities.length).toFixed(1)
+      : '0';
+    this.ctx.fillText(`平均世代: ${avgGen}`, panelX + 10, y); y += 15;
+
+    // 季节
+    const seasonNames = ['春', '夏', '秋', '冬'];
+    const seasonIdx = Math.floor(((tick % CONFIG.ENVIRONMENT.SEASON_LENGTH) / CONFIG.ENVIRONMENT.SEASON_LENGTH) * 4) % 4;
+    const foodMult = world.getSeasonMultiplier ? world.getSeasonMultiplier(tick).toFixed(2) : '1.00';
+    this.ctx.fillText(`季节: ${seasonNames[seasonIdx]} (x${foodMult})`, panelX + 10, y); y += 20;
+
+    if (world.pressureState) {
+      const intensity = Math.round((world.pressureState.intensity || 0) * 100);
+      this.ctx.fillStyle = '#8bd3ff';
+      this.ctx.fillText(`压力: ${world.pressureState.label} ${intensity}%`, panelX + 10, y);
+      y += 15;
+      if (world.pressureState.solar) {
+        const sun = Math.round((world.pressureState.solar.intensity || 0) * 100);
+        this.ctx.fillStyle = sun >= 70 ? '#f1c40f' : '#888';
+        this.ctx.fillText(`日照: ${world.pressureState.solar.label} ${sun}%`, panelX + 10, y);
+        y += 15;
+      }
+    }
+
+    if (typeof telemetry !== 'undefined' && telemetry && telemetry.getLatest()) {
+      const latest = telemetry.getLatest();
+      this.ctx.fillStyle = latest.healthScore >= 60 ? '#2ecc71' : '#f1c40f';
+      this.ctx.fillText(`健康: ${latest.healthScore} ${latest.healthLabel}`, panelX + 10, y);
+      y += 15;
+      this.ctx.fillStyle = '#888';
+      this.ctx.fillText(`物种: ${latest.livingSpecies} 峰代: ${latest.maxGeneration}`, panelX + 10, y);
+      y += 15;
+      if (latest.trauma) {
+        this.ctx.fillStyle = latest.trauma.score >= 35 ? '#e74c3c' : '#888';
+        this.ctx.fillText(`创伤: ${latest.trauma.score} ${latest.trauma.state}`, panelX + 10, y);
+        y += 15;
+      }
+    }
+
+    // 智慧曲线（简化版）
+    y = this.renderWisdomGraph(wisdom, panelX, y, panelW);
+
+    // 阶段指示
+    y = this.renderStageIndicator(wisdom, panelX, y, panelW);
+
+    // 迷你统计
+    if (liveEntities.length > 0) {
+      y += 10;
+      this.ctx.fillStyle = '#888';
+      this.ctx.font = '9px monospace';
+      const avgEnergy = (liveEntities.reduce((s, e) => s + (e.energy || 0), 0) / liveEntities.length).toFixed(1);
+      const avgAge = (liveEntities.reduce((s, e) => s + (e.age || 0), 0) / liveEntities.length).toFixed(0);
+      this.ctx.fillText(`均能量: ${avgEnergy} 均龄: ${avgAge}`, panelX + 10, y);
+    }
+  }
+
+  renderWisdomGraph(wisdom, x, y, w) {
+    const h = 60;
+    const history = wisdom.getHistory ? wisdom.getHistory() : [];
+    if (history.length < 2) {
+      // 画一个空的占位框
+      this.ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      this.ctx.fillRect(x + 5, y, w - 10, h);
+      this.ctx.fillStyle = '#888';
+      this.ctx.font = '8px monospace';
+      this.ctx.fillText('CW趋势', x + 5, y - 2);
+      return y + h + 10;
+    }
+
+    // 背景
+    this.ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    this.ctx.fillRect(x + 5, y, w - 10, h);
+
+    // 绘制折线
+    this.ctx.strokeStyle = wisdom.currentStage ? (wisdom.currentStage.color !== 'rainbow' ? wisdom.currentStage.color : '#aaa') : '#aaa';
+    this.ctx.lineWidth = 1;
+    this.ctx.beginPath();
+
+    const maxPoints = Math.min(history.length, Math.floor((w - 10) / 2));
+    const startIdx = history.length - maxPoints;
+    const maxCW = Math.max(...history, 100);
+
+    for (let i = 0; i < maxPoints; i++) {
+      const px = x + 5 + i * 2;
+      const py = y + h - (history[startIdx + i] / maxCW) * h;
+      if (i === 0) this.ctx.moveTo(px, py);
+      else this.ctx.lineTo(px, py);
+    }
+    this.ctx.stroke();
+
+    // 标签
+    this.ctx.fillStyle = '#888';
+    this.ctx.font = '8px monospace';
+    this.ctx.fillText('CW趋势', x + 5, y - 2);
+
+    // 当前值标记
+    this.ctx.fillStyle = wisdom.currentStage ? (wisdom.currentStage.color !== 'rainbow' ? wisdom.currentStage.color : '#aaa') : '#aaa';
+    this.ctx.fillRect(x + 5 + (maxPoints - 1) * 2, y + h - (history[history.length - 1] / maxCW) * h - 2, 2, 4);
+
+    return y + h + 10;
+  }
+
+  renderStageIndicator(wisdom, x, y, w) {
+    const stages = CONFIG.WISDOM.STAGES;
+    const h = 40;
+    const barW = w - 20;
+
+    // 背景条
+    this.ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    this.ctx.fillRect(x + 10, y, barW, 6);
+
+    // 当前位置指示
+    const cw = wisdom.currentCW || 0;
+    const pos = Math.min(barW, (cw / 100) * barW);
+    const stageColor = wisdom.currentStage && wisdom.currentStage.color !== 'rainbow' ? wisdom.currentStage.color : '#aaa';
+    this.ctx.fillStyle = stageColor;
+    this.ctx.fillRect(x + 10, y, Math.max(0, pos), 6);
+
+    // 阶段标记
+    for (const stage of stages) {
+      const sx = x + 10 + (stage.range[0] / 100) * barW;
+      this.ctx.fillStyle = '#555';
+      this.ctx.fillRect(sx, y - 2, 1, 10);
+    }
+
+    // 当前阶段名
+    this.ctx.fillStyle = stageColor;
+    this.ctx.font = 'bold 10px monospace';
+    this.ctx.fillText(wisdom.currentStage ? wisdom.currentStage.name : '\u672c\u80fd\u671f', x + 10, y + 20);
+
+    return y + h;
+  }
+
+  invalidateCache() {
+    this.environmentCached = false;
+  }
+}
+
+</script>
+  <script>
+// ===== ui-controller.js =====
+// ===== UI控制器 =====
+class UIController {
+  constructor() {
+    this.paused = false;
+    this.speedMultiplier = 1;
+    this.selectedEntity = null;
+    this.tool = 'none'; // none, spawn_food, spawn_danger, inspect, kill
+    this.container = null;
+  }
+
+  init() {
+    this.createUI();
+    this.setupEventListeners();
+  }
+
+  createUI() {
+    // 创建容器
+    this.container = document.createElement('div');
+    this.container.id = 'ui-container';
+    this.container.innerHTML = `
+      <style>
+        #ui-container {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+          font-family: 'Courier New', monospace;
+          z-index: 100;
+        }
+        #ui-container > * { pointer-events: auto; }
+
+        #bottom-controls {
+          position: absolute;
+          bottom: 10px;
+          left: 50%;
+          transform: translateX(-50%);
+          display: flex;
+          gap: 5px;
+          background: rgba(0,0,0,0.8);
+          padding: 8px 15px;
+          border-radius: 20px;
+          align-items: center;
+          border: 1px solid #333;
+          backdrop-filter: blur(4px);
+        }
+
+        #bottom-controls button {
+          background: #333;
+          color: #fff;
+          border: 1px solid #555;
+          border-radius: 4px;
+          padding: 5px 10px;
+          cursor: pointer;
+          font-size: 12px;
+          transition: all 0.2s;
+          font-family: 'Courier New', monospace;
+        }
+        #bottom-controls button:hover { background: #555; }
+        #bottom-controls button.active { background: #2ecc71; color: #000; border-color: #2ecc71; }
+        #bottom-controls button.tool-btn { font-size: 14px; padding: 5px 8px; }
+        #bottom-controls button.tool-btn.active { background: #3498db; color: #fff; border-color: #3498db; }
+
+        #entity-detail {
+          position: absolute;
+          top: 10px;
+          left: 10px;
+          width: 220px;
+          background: rgba(0,0,0,0.9);
+          border-radius: 8px;
+          padding: 12px;
+          color: #fff;
+          font-size: 10px;
+          display: none;
+          max-height: 500px;
+          overflow-y: auto;
+          border: 1px solid #333;
+          backdrop-filter: blur(4px);
+        }
+        #entity-detail h3 { margin: 0 0 8px; font-size: 12px; color: #2ecc71; }
+        #entity-detail .stat-row { display: flex; justify-content: space-between; margin: 2px 0; }
+        #entity-detail .stat-label { color: #888; }
+        #entity-detail .stat-value { color: #fff; }
+        #entity-detail hr { border: none; border-top: 1px solid #333; margin: 8px 0; }
+
+        .event-notification {
+          position: absolute;
+          top: 20px;
+          left: 50%;
+          transform: translateX(-50%);
+          background: rgba(192, 57, 43, 0.9);
+          color: #fff;
+          padding: 8px 20px;
+          border-radius: 4px;
+          font-size: 12px;
+          animation: fadeInOut 3s ease-in-out forwards;
+          display: none;
+          pointer-events: none;
+          z-index: 200;
+        }
+        @keyframes fadeInOut {
+          0% { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+          20% { opacity: 1; transform: translateX(-50%) translateY(0); }
+          80% { opacity: 1; }
+          100% { opacity: 0; }
+        }
+
+        #help-panel {
+          position: absolute;
+          bottom: 60px;
+          left: 10px;
+          width: 180px;
+          background: rgba(0,0,0,0.8);
+          border-radius: 8px;
+          padding: 10px;
+          color: #888;
+          font-size: 9px;
+          border: 1px solid #333;
+          display: none;
+        }
+        #help-panel.visible { display: block; }
+        #help-panel h4 { margin: 0 0 5px; color: #aaa; font-size: 10px; }
+        #help-panel div { margin: 2px 0; }
+      </style>
+
+      <div id="bottom-controls">
+        <button id="btn-play-pause">\u23f8 \u6682\u505c</button>
+        <button id="btn-speed-1" class="active">1x</button>
+        <button id="btn-speed-2">2x</button>
+        <button id="btn-speed-5">5x</button>
+        <button id="btn-speed-10">10x</button>
+        <span style="color:#555;margin:0 5px;">|</span>
+        <button class="tool-btn active" data-tool="none" title="\u9009\u62e9 (Esc)">\ud83d\udc46</button>
+        <button class="tool-btn" data-tool="spawn_food" title="\u98df\u7269 (F)">\ud83c\udf31</button>
+        <button class="tool-btn" data-tool="spawn_danger" title="\u5371\u9669 (D)">\ud83d\udd25</button>
+        <button class="tool-btn" data-tool="inspect" title="\u68c0\u67e5 (I)">\ud83d\udd0d</button>
+        <button class="tool-btn" data-tool="kill" title="\u6d88\u706d (K)">\ud83d\udc80</button>
+        <span style="color:#555;margin:0 5px;">|</span>
+        <button id="btn-reset" title="\u91cd\u7f6e">\u21ba \u91cd\u7f6e</button>
+        <button id="btn-export-log" title="\u5bfc\u51fa\u6f14\u5316\u65e5\u5fd7">\u21e9 \u65e5\u5fd7</button>
+        <button id="btn-help" title="\u5e2e\u52a9">?</button>
+      </div>
+
+      <div id="entity-detail">
+        <h3>\u5b9e\u4f53\u8be6\u60c5</h3>
+        <div id="entity-stats"></div>
+      </div>
+
+      <div class="event-notification" id="event-notify"></div>
+
+      <div id="help-panel">
+        <h4>\u5feb\u6377\u952e</h4>
+        <div>\u7a7a\u683c - \u6682\u505c/\u7ee7\u7eed</div>
+        <div>1/2/5/0 - \u901f\u5ea6\u63a7\u5236</div>
+        <div>F - \u98df\u7269\u5de5\u5177</div>
+        <div>D - \u5371\u9669\u5de5\u5177</div>
+        <div>I - \u68c0\u67e5\u5de5\u5177</div>
+        <div>K - \u6d88\u706d\u5de5\u5177</div>
+        <div>Esc - \u9009\u62e9\u5de5\u5177</div>
+      </div>
+    `;
+    document.body.appendChild(this.container);
+  }
+
+  setupEventListeners() {
+    // 播放/暂停
+    const playPause = document.getElementById('btn-play-pause');
+    if (playPause) {
+      playPause.addEventListener('click', () => {
+        this.paused = !this.paused;
+        running = !this.paused; // 全局 running 变量
+        playPause.textContent = this.paused ? '\u25b6 \u7ee7\u7eed' : '\u23f8 \u6682\u505c';
+      });
+    }
+
+    // 速度控制
+    [1, 2, 5, 10].forEach(s => {
+      const btn = document.getElementById(`btn-speed-${s}`);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          speedMultiplier = s;
+          [1, 2, 5, 10].forEach(os => {
+            const ob = document.getElementById(`btn-speed-${os}`);
+            if (ob) ob.classList.remove('active');
+          });
+          btn.classList.add('active');
+        });
+      }
+    });
+
+    // 工具选择
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.tool = btn.dataset.tool;
+      });
+    });
+
+    // 重置
+    const resetBtn = document.getElementById('btn-reset');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        location.reload();
+      });
+    }
+
+    const exportBtn = document.getElementById('btn-export-log');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        if (typeof telemetry !== 'undefined' && telemetry && telemetry.downloadJSON) {
+          telemetry.downloadJSON();
+        }
+      });
+    }
+
+    // 帮助面板
+    const helpBtn = document.getElementById('btn-help');
+    const helpPanel = document.getElementById('help-panel');
+    if (helpBtn && helpPanel) {
+      helpBtn.addEventListener('click', () => {
+        helpPanel.classList.toggle('visible');
+      });
+    }
+
+    // Canvas 交互
+    const canvas = document.getElementById('game-canvas');
+    if (canvas) {
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const px = (e.clientX - rect.left) * scaleX;
+        const py = (e.clientY - rect.top) * scaleY;
+        const cellX = Math.floor(px / CONFIG.WORLD.CELL_SIZE);
+        const cellY = Math.floor(py / CONFIG.WORLD.CELL_SIZE);
+
+        switch (this.tool) {
+          case 'none':
+          case 'inspect':
+            this.selectEntityAt(cellX, cellY);
+            break;
+          case 'spawn_food':
+            if (world && world.spawnFoodAt) {
+              world.spawnFoodAt(cellX, cellY, 'food');
+            }
+            break;
+          case 'spawn_danger':
+            if (world && world.setCell) {
+              world.setCell(cellX, cellY, { type: 'danger' });
+              if (typeof renderer !== 'undefined' && renderer.invalidateCache) {
+                renderer.invalidateCache();
+              }
+            }
+            break;
+          case 'kill':
+            for (const entity of entities) {
+              if (!entity.dead && entity.x === cellX && entity.y === cellY) {
+                entity.dead = true;
+                entity.energy = 0;
+              }
+            }
+            break;
+        }
+      });
+
+      // 鼠标移动时高亮（可选）
+      canvas.addEventListener('mousemove', (e) => {
+        if (this.tool === 'inspect' || this.tool === 'none') {
+          const rect = canvas.getBoundingClientRect();
+          const scaleX = canvas.width / rect.width;
+          const scaleY = canvas.height / rect.height;
+          const px = (e.clientX - rect.left) * scaleX;
+          const py = (e.clientY - rect.top) * scaleY;
+          const cellX = Math.floor(px / CONFIG.WORLD.CELL_SIZE);
+          const cellY = Math.floor(py / CONFIG.WORLD.CELL_SIZE);
+          canvas.style.cursor = this.findEntityAt(cellX, cellY) ? 'pointer' : 'default';
+        } else {
+          canvas.style.cursor = 'crosshair';
+        }
+      });
+    }
+
+    // 键盘快捷键
+    document.addEventListener('keydown', (e) => {
+      switch (e.key) {
+        case ' ':
+          e.preventDefault();
+          const pp = document.getElementById('btn-play-pause');
+          if (pp) pp.click();
+          break;
+        case '1':
+          const s1 = document.getElementById('btn-speed-1');
+          if (s1) s1.click();
+          break;
+        case '2':
+          const s2 = document.getElementById('btn-speed-2');
+          if (s2) s2.click();
+          break;
+        case '5':
+          const s5 = document.getElementById('btn-speed-5');
+          if (s5) s5.click();
+          break;
+        case '0':
+          const s10 = document.getElementById('btn-speed-10');
+          if (s10) s10.click();
+          break;
+        case 'f':
+        case 'F':
+          this.selectTool('spawn_food');
+          break;
+        case 'd':
+        case 'D':
+          this.selectTool('spawn_danger');
+          break;
+        case 'i':
+        case 'I':
+          this.selectTool('inspect');
+          break;
+        case 'k':
+        case 'K':
+          this.selectTool('kill');
+          break;
+        case 'Escape':
+          this.selectTool('none');
+          // 同时取消实体选择
+          this.selectedEntity = null;
+          const panel = document.getElementById('entity-detail');
+          if (panel) panel.style.display = 'none';
+          break;
+      }
+    });
+  }
+
+  findEntityAt(x, y) {
+    for (const entity of entities) {
+      if (!entity.dead && entity.x === x && entity.y === y) {
+        return entity;
+      }
+    }
+    return null;
+  }
+
+  selectTool(tool) {
+    this.tool = tool;
+    document.querySelectorAll('.tool-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tool === tool);
+    });
+  }
+
+  selectEntityAt(x, y) {
+    let closest = null;
+    let closestDist = Infinity;
+    for (const entity of entities) {
+      if (entity.dead) continue;
+      const d = Math.abs(entity.x - x) + Math.abs(entity.y - y); // 曼哈顿距离
+      if (d < closestDist && d <= 3) {
+        closestDist = d;
+        closest = entity;
+      }
+    }
+    this.selectedEntity = closest;
+    if (this.tool === 'none') {
+      this.tool = 'inspect';
+      document.querySelectorAll('.tool-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tool === 'inspect');
+      });
+    }
+    this.showEntityDetail();
+  }
+
+  showEntityDetail() {
+    const panel = document.getElementById('entity-detail');
+    const stats = document.getElementById('entity-stats');
+
+    if (!this.selectedEntity) {
+      if (panel) panel.style.display = 'none';
+      return;
+    }
+
+    const e = this.selectedEntity;
+    if (panel) panel.style.display = 'block';
+
+    // 获取物种名称
+    let speciesName = '#' + (e.species || 0);
+    if (typeof speciesManager !== 'undefined' && speciesManager.species) {
+      const sp = speciesManager.species.get(e.species);
+      if (sp) speciesName = sp.name;
+    }
+
+    // 基因行
+    let geneRows = '';
+    if (e.genes) {
+      const keyLabels = {
+        hue: '\u8272\u76f8', brightness: '\u4eae\u5ea6', sensorRange: '\u611f\u77e5\u8303\u56f4',
+        sensorAngle: '\u611f\u77e5\u89d2\u5ea6', speed: '\u901f\u5ea6', turnRate: '\u8f6c\u5411\u7387',
+        metabolism: '\u4ee3\u8c22\u7387', energyEfficiency: '\u80fd\u91cf\u6548\u7387',
+        lifespan: '\u5bff\u547d', reproductionThreshold: '\u7e41\u6b96\u9608\u503c',
+        reproductionCost: '\u7e41\u6b96\u6210\u672c', aggression: '\u653b\u51fb\u6027',
+        cooperation: '\u534f\u4f5c\u6027', curiosity: '\u597d\u5947\u5fc3',
+        fearResponse: '\u6050\u60e7\u54cd\u5e94', learningRate: '\u5b66\u4e60\u7387',
+        memorySize: '\u8bb0\u5fc6\u5bb9\u91cf', hiddenNeurons: '\u9690\u5c42\u795e\u7ecf\u5143',
+        mutationRate: '\u7a81\u53d8\u7387'
+      };
+      geneRows = Object.entries(e.genes).map(([k, v]) => {
+        const label = keyLabels[k] || k;
+        const valStr = typeof v === 'number' ? v.toFixed(3) : v;
+        return `<div class="stat-row"><span class="stat-label">${label}:</span><span class="stat-value">${valStr}</span></div>`;
+      }).join('');
+    }
+
+    // 大脑信息
+    let brainInfo = '';
+    if (e.brain) {
+      const hiddenSize = e.brain.weightsIH ? e.brain.weightsIH[0].length : '?';
+      brainInfo = `
+        <hr>
+        <div style="color:#3498db;margin-bottom:5px;">\u795e\u7ecf\u7f51\u7edc</div>
+        <div class="stat-row"><span class="stat-label">\u8f93\u5165\u5c42:</span><span class="stat-value">${CONFIG.NN.INPUT_SIZE}</span></div>
+        <div class="stat-row"><span class="stat-label">\u9690\u85cf\u5c42:</span><span class="stat-value">${hiddenSize}</span></div>
+        <div class="stat-row"><span class="stat-label">\u8f93\u51fa\u5c42:</span><span class="stat-value">${CONFIG.NN.OUTPUT_SIZE}</span></div>
+      `;
+    }
+
+    // 记忆信息
+    let memoryInfo = '';
+    if (e.memory) {
+      const expCount = e.memory.experiences ? e.memory.experiences.length : 0;
+      const foodMem = e.memory.foodLocations ? e.memory.foodLocations.length : 0;
+      const dangerMem = e.memory.dangerLocations ? e.memory.dangerLocations.length : 0;
+      memoryInfo = `
+        <hr>
+        <div style="color:#9b59b6;margin-bottom:5px;">\u8bb0\u5fc6</div>
+        <div class="stat-row"><span class="stat-label">\u7ecf\u9a8c:</span><span class="stat-value">${expCount}</span></div>
+        <div class="stat-row"><span class="stat-label">\u98df\u7269\u8bb0\u5fc6:</span><span class="stat-value">${foodMem}</span></div>
+        <div class="stat-row"><span class="stat-label">\u5371\u9669\u8bb0\u5fc6:</span><span class="stat-value">${dangerMem}</span></div>
+      `;
+    }
+
+    if (stats) {
+      stats.innerHTML = `
+        <div class="stat-row"><span class="stat-label">ID:</span><span class="stat-value">#${e.id}</span></div>
+        <div class="stat-row"><span class="stat-label">\u4f4d\u7f6e:</span><span class="stat-value">(${e.x}, ${e.y})</span></div>
+        <div class="stat-row"><span class="stat-label">\u80fd\u91cf:</span><span class="stat-value">${(e.energy || 0).toFixed(1)}</span></div>
+        <div class="stat-row"><span class="stat-label">\u5e74\u9f84:</span><span class="stat-value">${e.age || 0}</span></div>
+        <div class="stat-row"><span class="stat-label">\u4e16\u4ee3:</span><span class="stat-value">${e.generation || 0}</span></div>
+        <div class="stat-row"><span class="stat-label">\u7269\u79cd:</span><span class="stat-value">${speciesName}</span></div>
+        <div class="stat-row"><span class="stat-label">\u98df\u7269:</span><span class="stat-value">${e.foodEaten || 0}</span></div>
+        <div class="stat-row"><span class="stat-label">\u534f\u4f5c:</span><span class="stat-value">${e.cooperations || 0}</span></div>
+        <div class="stat-row"><span class="stat-label">\u653b\u51fb:</span><span class="stat-value">${e.attacksMade || 0}</span></div>
+        <div class="stat-row"><span class="stat-label">\u603b\u5956\u52b1:</span><span class="stat-value">${(e.totalReward || 0).toFixed(2)}</span></div>
+        <div class="stat-row"><span class="stat-label">\u540e\u4ee3:</span><span class="stat-value">${e.children || 0}</span></div>
+        <div class="stat-row"><span class="stat-label">\u65b9\u5411:</span><span class="stat-value">${e.direction || 0}</span></div>
+        <hr>
+        <div style="color:#2ecc71;margin-bottom:5px;">\u57fa\u56e0</div>
+        ${geneRows}
+        ${brainInfo}
+        ${memoryInfo}
+      `;
+    }
+  }
+
+  update(entities, wisdom, tick) {
+    // 更新实体详情（如果选中）
+    if (this.selectedEntity && this.selectedEntity.dead) {
+      this.selectedEntity = null;
+      const panel = document.getElementById('entity-detail');
+      if (panel) panel.style.display = 'none';
+    }
+    if (this.selectedEntity && this.tool === 'inspect') {
+      this.showEntityDetail();
+    }
+  }
+
+  showNotification(text, color) {
+    const notify = document.getElementById('event-notify');
+    if (notify) {
+      notify.textContent = text;
+      if (color) notify.style.background = color;
+      notify.style.display = 'block';
+      // 重置动画
+      notify.style.animation = 'none';
+      notify.offsetHeight; // 触发重排
+      notify.style.animation = 'fadeInOut 3s ease-in-out forwards';
+      setTimeout(() => { notify.style.display = 'none'; }, 3000);
+    }
+  }
+}
+
+</script>
+
+  <!-- 主入口 -->
+  <script>
+// ===== main.js =====
+// ===== 主入口 =====
+// 等待所有模块加载后初始化
+let world, renderer, evolution, wisdom, uiController;
+let environment, ecology, adaptivePressure, telemetry;
+let entities = [];
+let tick = 0;
+let running = true;
+let speedMultiplier = 1;
+let animationId;
+let lastTimestamp = 0;
+
+function init() {
+  console.log('=== 智慧进化 初始化 ===');
+
+  // 1. 创建核心系统
+  world = new World();
+  renderer = new Renderer();
+  evolution = new Evolution();
+  wisdom = new Wisdom();
+  speciesManager = new SpeciesManager();
+  environment = new Environment();
+  ecology = new Ecology();
+  adaptivePressure = new AdaptivePressure();
+  telemetry = new Telemetry();
+  uiController = new UIController();
+
+  // 2. 创建初始生命
+  for (let i = 0; i < CONFIG.ENTITY.INITIAL_COUNT; i++) {
+    const entity = new Entity(
+      Utils.randomInt(0, CONFIG.WORLD.WIDTH - 1),
+      Utils.randomInt(0, CONFIG.WORLD.HEIGHT - 1)
+    );
+    entities.push(entity);
+    speciesManager.classifyEntity(entity);
+  }
+
+  // 3. 初始化 UI
+  uiController.init();
+
+  // 4. 首次渲染
+  renderer.render(world, entities, wisdom);
+
+  // 5. 启动游戏循环
+  lastTimestamp = performance.now();
+  animationId = requestAnimationFrame(gameLoop);
+
+  console.log('初始化完成，生命数:', entities.length);
+}
+
+function gameLoop(timestamp) {
+  // 暂停时仍然渲染（但不更新逻辑）
+  if (!running) {
+    renderer.render(world, entities, wisdom);
+    animationId = requestAnimationFrame(gameLoop);
+    return;
+  }
+
+  // 速度控制
+  const delta = timestamp - lastTimestamp;
+  const interval = 1000 / CONFIG.WORLD.TICK_RATE / speedMultiplier;
+
+  if (delta < interval) {
+    animationId = requestAnimationFrame(gameLoop);
+    return;
+  }
+  lastTimestamp = timestamp;
+
+  // ===== 游戏逻辑更新 =====
+  const logicStart = performance.now();
+
+  // 1. 环境更新（世界 + 事件）
+  world.update(tick);
+  environment.update(world, tick, entities);
+  adaptivePressure.update(world, tick, entities);
+  Behavior.buildSpatialIndex(entities);
+
+  // 2. 实体更新（感知 -> 思考 -> 行动 -> 学习）
+  const shuffled = [...entities].sort(() => Math.random() - 0.5);
+  for (const entity of shuffled) {
+    if (entity.dead) continue;
+
+    // 记录死亡前的物种
+    const prevSpecies = entity.species;
+
+    entity.update(world, entities);
+
+    // 如果实体死亡，更新物种管理器
+    if (entity.dead) {
+      speciesManager.onEntityDeath(entity);
+    }
+  }
+
+  // 3. 清理死亡实体
+  const prevCount = entities.length;
+  for (const entity of entities) {
+    if (entity.dead) {
+      speciesManager.onEntityDeath(entity);
+    }
+  }
+  entities = entities.filter(e => !e.dead);
+  if (entities.length < prevCount) {
+    evolution.totalDeaths += (prevCount - entities.length);
+  }
+
+  // 4. 进化系统（处理繁殖队列）
+  evolution.update(entities, world);
+
+  // 新出生的实体需要分类
+  for (const entity of entities) {
+    if (entity.species == null && entity.age === 0) {
+      speciesManager.classifyEntity(entity);
+    }
+  }
+
+  // 5. 智慧统计
+  wisdom.update(entities, tick);
+  const tickCostMs = performance.now() - logicStart;
+  telemetry.record({
+    tick,
+    world,
+    entities,
+    evolution,
+    wisdom,
+    tickCostMs,
+    pressure: adaptivePressure,
+  });
+
+  // 6. 渲染
+  renderer.render(world, entities, wisdom);
+  uiController.update(entities, wisdom, tick);
+
+  // 7. Tick 计数
+  tick++;
+
+  // 8. 补充生命（如果太少）
+  if (entities.length < 5 && tick % 60 === 0) {
+    const newEntity = new Entity(
+      Utils.randomInt(0, CONFIG.WORLD.WIDTH - 1),
+      Utils.randomInt(0, CONFIG.WORLD.HEIGHT - 1)
+    );
+    entities.push(newEntity);
+    speciesManager.classifyEntity(newEntity);
+  }
+
+  // 9. 人口上限控制
+  if (entities.length > CONFIG.ENTITY.MAX_COUNT) {
+    const survivalScore = (e) => {
+      const agePressure = (e.age || 0) / Math.max(1, e.genes.lifespan || 500);
+      return (
+        (e.energy || 0) +
+        (e.foodEaten || 0) * 2 +
+        (e.children || 0) * 3 +
+        (e.cooperations || 0) -
+        (e.attacksReceived || 0) * 0.5 +
+        (e.totalReward || 0) * 4 -
+        agePressure * 10
+      );
+    };
+    entities.sort((a, b) => survivalScore(a) - survivalScore(b));
+    const toRemove = entities.length - CONFIG.ENTITY.MAX_COUNT;
+    for (let i = 0; i < toRemove; i++) {
+      speciesManager.onEntityDeath(entities[i]);
+      entities[i].dead = true;
+    }
+    evolution.totalDeaths += toRemove;
+    entities = entities.filter(e => !e.dead);
+  }
+
+  // 10. 定期更新生态统计（每50 ticks）
+  if (tick % 50 === 0) {
+    ecology.calculateNiches(entities);
+  }
+
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+// 启动游戏
+window.addEventListener('load', init);
+
+</script>
+</body>
+</html>
